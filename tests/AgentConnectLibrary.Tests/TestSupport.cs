@@ -147,7 +147,9 @@ internal static class Payloads
 
     public const string TenantCreated = """{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1","token":"once","emailSent":true}""";
 
-    public const string TenantSettings = """{"pageSizeDefault":100,"pageSizeMax":1000}""";
+    public const string Tenant = """{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1"}""";
+
+    public const string TenantPage = """{"tenants":[{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1"}]}""";
 
     public const string EmailSent = """{"emailSent":true}""";
 
@@ -215,12 +217,13 @@ internal static class Payloads
         var json = key switch
         {
             "POST tenants" => TenantCreated,
+            "GET tenants" => TenantPage,
             "POST tenants/t1/send-invitation" => EmailSent,
             "POST tenants/t1/suspend" => Suspended,
             "POST tenants/t1/resume" => Active,
             "DELETE tenants/t1" => Deleted,
-            "GET tenant" => TenantSettings,
-            "PATCH tenant" => TenantSettings,
+            "GET tenant" => Tenant,
+            "PATCH tenant" => Tenant,
             "POST members" => MemberWithToken,
             "POST members/ann@example.com/send-invitation" => EmailSent,
             "DELETE members/ann@example.com" => Deleted,

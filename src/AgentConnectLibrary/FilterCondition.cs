@@ -11,8 +11,8 @@ public sealed record FilterCondition
     /// <summary>Gets the property path.</summary>
     public required string Path { get; init; }
 
-    /// <summary>Gets the operator name, such as <c>eq</c>, <c>startsWith</c>, or <c>in</c>.</summary>
-    public required string Op { get; init; }
+    /// <summary>Gets the operator. It is sent as the AgentConnect name, such as <c>eq</c> or <c>startsWith</c>.</summary>
+    public required FilterOperator Op { get; init; }
 
     /// <summary>Gets the comparison value as raw JSON, so numbers and strings are not rewritten.</summary>
     public required JsonElement Value { get; init; }

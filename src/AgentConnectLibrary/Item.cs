@@ -1,10 +1,8 @@
-using System.Text.Json;
-
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// An Item. <see cref="Data"/> is the stored JSON when the response includes it, and null for <c>shape</c> <c>ids</c>.
-/// The JSON is not mapped to a C# type.
+/// An Item. <see cref="Data"/> is the stored JSON text when the response includes it, and null when the response has no <c>data</c> (for example <c>shape</c> <c>ids</c>).
+/// The text is not mapped to a C# type: a decimal is not rounded and a DateTime string is not reformatted.
 /// </summary>
 public sealed record Item
 {
@@ -14,8 +12,8 @@ public sealed record Item
     /// <summary>Gets the schema version the Item was last validated against.</summary>
     public required int SchemaVersion { get; init; }
 
-    /// <summary>Gets the stored JSON, when this response includes it.</summary>
-    public JsonElement? Data { get; init; }
+    /// <summary>Gets the stored JSON text, when this response includes <c>data</c>.</summary>
+    public string? Data { get; init; }
 }
 
 /// <summary>One REST page of Items. There is no row number.</summary>

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// Builds a <see cref="JsonElement"/> the caller can put in a filter, a schema, or Item data.
+/// Builds a <see cref="JsonElement"/> the caller can put in a filter or a schema.
 /// <see cref="Parse"/> keeps the JSON text as it was written.
 /// </summary>
 public static class JsonValues

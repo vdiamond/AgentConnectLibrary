@@ -1,7 +1,8 @@
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// A List: id, name, current schema version, and description when one is set.
+/// A List: id, name, current schema version, description when one is set,
+/// and the current schema as JSON text when a list-Lists entry includes <c>schema</c>.
 /// </summary>
 public sealed record ListRecord
 {
@@ -16,6 +17,12 @@ public sealed record ListRecord
 
     /// <summary>Gets the description, when the List has one.</summary>
     public string? Description { get; init; }
+
+    /// <summary>
+    /// Gets the current schema as JSON text when this List came from list-Lists and the entry included <c>schema</c>.
+    /// Null when the entry has no <c>schema</c>, and null on create and update.
+    /// </summary>
+    public string? Schema { get; init; }
 }
 
 /// <summary>One REST page of Lists. There is no row number.</summary>

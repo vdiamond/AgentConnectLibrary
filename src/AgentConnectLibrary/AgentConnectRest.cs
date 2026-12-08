@@ -1,7 +1,7 @@
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// The 33 AgentConnect v9 REST endpoints. Each method calls only the REST API.
+/// The 34 Approved AgentConnect v11 REST endpoints. Each method calls only the REST API.
 /// The server enforces roles, validation, and paging. This surface does not.
 /// A path parameter of <c>.</c>, <c>..</c>, or empty throws <see cref="ArgumentException"/> and sends nothing, because those values cannot stay one URL segment.
 /// </summary>
@@ -28,6 +28,18 @@ public sealed class AgentConnectRest
             writer.String("email", email);
         });
         return SendAsync<TenantCreated>(true, HttpMethod.Post, ["tenants"], body, null, timeout, cancellationToken);
+    }
+
+    /// <summary>Calls <c>GET /tenants</c> with the platform admin key. The library returns one page and does not follow <paramref name="continuation"/>.</summary>
+    /// <param name="pageSize">The page size. Null omits it.</param>
+    /// <param name="continuation">The continuation token. Null omits it.</param>
+    /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>One page of Tenants.</returns>
+    public Task<TenantPage> ListTenantsAsync(int? pageSize = null, string? continuation = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    {
+        var query = JsonWire.PageQuery(pageSize, continuation, null);
+        return SendAsync<TenantPage>(true, HttpMethod.Get, ["tenants"], null, query, timeout, cancellationToken);
     }
 
     /// <summary>Calls <c>POST /tenants/{id}/send-invitation</c> with the platform admin key.</summary>
@@ -77,10 +89,10 @@ public sealed class AgentConnectRest
     /// <summary>Calls <c>GET /tenant</c>.</summary>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The caller's Tenant page sizes.</returns>
-    public Task<TenantSettings> GetTenantAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <returns>The caller's Tenant.</returns>
+    public Task<Tenant> GetTenantAsync(TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
-        return SendAsync<TenantSettings>(false, HttpMethod.Get, ["tenant"], null, null, timeout, cancellationToken);
+        return SendAsync<Tenant>(false, HttpMethod.Get, ["tenant"], null, null, timeout, cancellationToken);
     }
 
     /// <summary>Calls <c>PATCH /tenant</c>. A null page size is omitted, which leaves the stored value.</summary>
@@ -88,15 +100,15 @@ public sealed class AgentConnectRest
     /// <param name="pageSizeMax">The maximum page size. Null omits it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The page sizes after the change.</returns>
-    public Task<TenantSettings> UpdateTenantAsync(int? pageSizeDefault = null, int? pageSizeMax = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <returns>The Tenant after the change.</returns>
+    public Task<Tenant> UpdateTenantAsync(int? pageSizeDefault = null, int? pageSizeMax = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         var body = JsonWire.Object(writer =>
         {
             writer.NumberIfSet("pageSizeDefault", pageSizeDefault);
             writer.NumberIfSet("pageSizeMax", pageSizeMax);
         });
-        return SendAsync<TenantSettings>(false, HttpMethod.Patch, ["tenant"], body, null, timeout, cancellationToken);
+        return SendAsync<Tenant>(false, HttpMethod.Patch, ["tenant"], body, null, timeout, cancellationToken);
     }
 
     /// <summary>Calls <c>POST /members</c>.</summary>
@@ -507,20 +519,24 @@ public sealed class AgentConnectRest
         return SendAsync<Item>(false, HttpMethod.Get, ["workspaces", id, "lists", listId, "items", itemId], null, null, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>PUT /workspaces/{id}/lists/{listId}/items/{itemId}</c>. The body is the Item JSON itself.</summary>
+    /// <summary>
+    /// Calls <c>PUT /workspaces/{id}/lists/{listId}/items/{itemId}</c>. The body is the Item JSON text itself.
+    /// Text that is not valid JSON, or is empty or only whitespace, is still sent. A null string is rejected and nothing is sent.
+    /// </summary>
     /// <param name="id">The Workspace id.</param>
     /// <param name="listId">The List id.</param>
     /// <param name="itemId">The Item id.</param>
-    /// <param name="data">The Item JSON.</param>
+    /// <param name="data">The Item JSON text.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The Item id and schema version.</returns>
-    public Task<ItemUpserted> UpsertItemAsync(string id, string listId, string itemId, System.Text.Json.JsonElement data, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    public Task<ItemUpserted> UpsertItemAsync(string id, string listId, string itemId, string data, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(listId);
         ArgumentNullException.ThrowIfNull(itemId);
-        return SendAsync<ItemUpserted>(false, HttpMethod.Put, ["workspaces", id, "lists", listId, "items", itemId], JsonWire.Raw(data), null, timeout, cancellationToken);
+        ArgumentNullException.ThrowIfNull(data);
+        return SendAsync<ItemUpserted>(false, HttpMethod.Put, ["workspaces", id, "lists", listId, "items", itemId], data, null, timeout, cancellationToken);
     }
 
     /// <summary>Calls <c>DELETE /workspaces/{id}/lists/{listId}/items/{itemId}</c>.</summary>
@@ -538,7 +554,11 @@ public sealed class AgentConnectRest
         return SendAsync<DeletedResult>(false, HttpMethod.Delete, ["workspaces", id, "lists", listId, "items", itemId], null, null, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>POST /batch</c>. HTTP 200 with per-operation errors is returned, not thrown.</summary>
+    /// <summary>
+    /// Calls <c>POST /batch</c>. HTTP 200 with per-operation errors is returned, not thrown.
+    /// An item upsert with null <c>data</c> throws <see cref="ArgumentNullException"/>.
+    /// Item <c>data</c> that is not JSON text throws <see cref="ArgumentException"/>. Nothing is sent in those cases.
+    /// </summary>
     /// <param name="operations">The operations, in order.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

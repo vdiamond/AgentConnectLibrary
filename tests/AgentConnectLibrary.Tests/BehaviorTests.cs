@@ -160,7 +160,7 @@ public sealed class BehaviorTests
         };
         using var client = Clients.Create(handler);
         const string Data = """{"name":"Ada","count":2}""";
-        await client.Rest.UpsertItemAsync("w1", "l1", "i1", JsonValues.Parse(Data));
+        await client.Rest.UpsertItemAsync("w1", "l1", "i1", Data);
         var request = Assert.Single(handler.Requests);
         Assert.Equal(Data, request.Body);
         Assert.DoesNotContain("\"data\"", request.Body, StringComparison.Ordinal);
@@ -186,7 +186,7 @@ public sealed class BehaviorTests
     {
         var handler = new StandInHandler
         {
-            OnRequest = (_, _) => Task.FromResult(StandInHandler.Json(Payloads.TenantSettings)),
+            OnRequest = (_, _) => Task.FromResult(StandInHandler.Json(Payloads.Tenant)),
         };
         using var client = Clients.Create(handler, rest: "http://stand-in.test/api/");
         await client.Rest.GetTenantAsync();
@@ -277,7 +277,7 @@ public sealed class BehaviorTests
                 new FilterCondition
                 {
                     Path = "name",
-                    Op = "startsWith",
+                    Op = FilterOperator.StartsWith,
                     Value = JsonValues.String("Ops"),
                 },
             ],
@@ -533,7 +533,7 @@ public sealed class BehaviorTests
         Assert.Equal(Payloads.RawJson, handler.Requests[0].Body);
         Assert.Equal(Payloads.RawJson, schema.Schema.GetRawText());
 
-        await client.Rest.UpsertItemAsync("w1", "l1", "i1", raw);
+        await client.Rest.UpsertItemAsync("w1", "l1", "i1", Payloads.RawJson);
         Assert.Equal(Payloads.RawJson, handler.Requests[1].Body);
 
         var batch = await client.Rest.BatchAsync(
@@ -545,7 +545,7 @@ public sealed class BehaviorTests
                 WorkspaceId = "w1",
                 ListId = "l1",
                 ItemId = "i1",
-                Data = raw,
+                Data = Payloads.RawJson,
             },
         ]);
         Assert.Contains(Payloads.RawJson, handler.Requests[2].Body, StringComparison.Ordinal);
@@ -667,7 +667,7 @@ public sealed class BehaviorTests
                 new FilterCondition
                 {
                     Path = "status",
-                    Op = "eq",
+                    Op = FilterOperator.Eq,
                     Value = JsonValues.String("open"),
                 },
             ],

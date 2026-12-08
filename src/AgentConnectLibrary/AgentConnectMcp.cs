@@ -1,7 +1,7 @@
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// The 19 AgentConnect v9 MCP tools. Each method calls only the MCP server.
+/// The 19 Approved AgentConnect v11 MCP tools. Each method calls only the MCP server.
 /// The server enforces roles, validation, and paging. This surface does not.
 /// </summary>
 public sealed class AgentConnectMcp
@@ -297,10 +297,14 @@ public sealed class AgentConnectMcp
             cancellationToken);
     }
 
-    /// <summary>Calls <c>upsert_item</c>. Item <paramref name="data"/> is sent as raw JSON. A null <paramref name="itemId"/> is omitted and the server may generate an id.</summary>
+    /// <summary>
+    /// Calls <c>upsert_item</c>. Item <paramref name="data"/> is sent as that JSON, not as a quoted string.
+    /// A null string throws <see cref="ArgumentNullException"/>. Text that is not JSON, or is empty or only whitespace, throws <see cref="ArgumentException"/>.
+    /// Nothing is sent in those cases. A null <paramref name="itemId"/> is omitted and the server may generate an id.
+    /// </summary>
     /// <param name="workspaceId">The Workspace id.</param>
     /// <param name="listId">The List id.</param>
-    /// <param name="data">The Item JSON.</param>
+    /// <param name="data">The Item JSON text.</param>
     /// <param name="itemId">The Item id. Null omits it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -308,13 +312,15 @@ public sealed class AgentConnectMcp
     public Task<ItemUpserted> UpsertItemAsync(
         string workspaceId,
         string listId,
-        System.Text.Json.JsonElement data,
+        string data,
         string? itemId = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         ArgumentNullException.ThrowIfNull(listId);
+        ArgumentNullException.ThrowIfNull(data);
+        JsonWire.RequireItemJson(data, nameof(data));
         var arguments = new Dictionary<string, object?>
         {
             ["workspaceId"] = workspaceId,
@@ -325,7 +331,7 @@ public sealed class AgentConnectMcp
             arguments["itemId"] = itemId;
         }
 
-        JsonWire.AddRaw(arguments, "data", JsonWire.Raw(data));
+        JsonWire.AddRaw(arguments, "data", data);
         return CallAsync("upsert_item", arguments, JsonWire.Read<ItemUpserted>, timeout, cancellationToken);
     }
 
@@ -518,7 +524,11 @@ public sealed class AgentConnectMcp
         return CallAsync("query_members", arguments, JsonWire.ReadMcpMembers, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>batch</c>. An HTTP success with per-operation errors is returned, not thrown.</summary>
+    /// <summary>
+    /// Calls <c>batch</c>. An HTTP success with per-operation errors is returned, not thrown.
+    /// An item upsert with null <c>data</c> throws <see cref="ArgumentNullException"/>.
+    /// Item <c>data</c> that is not JSON text throws <see cref="ArgumentException"/>. Nothing is sent in those cases.
+    /// </summary>
     /// <param name="operations">The operations, in order.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>

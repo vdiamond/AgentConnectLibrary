@@ -38,8 +38,11 @@ public sealed record BatchOperation
     /// <summary>Gets the schema JSON, when this operation sends one.</summary>
     public JsonElement? Schema { get; init; }
 
-    /// <summary>Gets the Item JSON, when this operation sends some.</summary>
-    public JsonElement? Data { get; init; }
+    /// <summary>
+    /// Gets the Item JSON text, when this operation sends some.
+    /// Null is rejected on an item upsert. A get or delete leaves it unset.
+    /// </summary>
+    public string? Data { get; init; }
 }
 
 /// <summary>The batch response. HTTP 200 with a failing operation is returned, not thrown.</summary>

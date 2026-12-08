@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace AgentConnectLibrary;
 
@@ -13,6 +14,11 @@ internal static class JsonWire
     {
         PropertyNameCaseInsensitive = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters =
+        {
+            new ItemJsonConverter(),
+            new ListRecordJsonConverter(),
+        },
     };
 
     public static string? Raw(JsonElement element)
@@ -116,9 +122,24 @@ internal static class JsonWire
         arguments[name] = JsonValues.Parse(raw);
     }
 
+    /// <summary>
+    /// Rejects Item JSON text that cannot be embedded in a JSON request.
+    /// Empty text, whitespace, and text that is not JSON are caller misuse.
+    /// </summary>
+    /// <param name="data">The Item JSON text. The caller has already rejected null.</param>
+    /// <param name="paramName">The parameter name for the exception.</param>
+    public static void RequireItemJson(string data, string paramName)
+    {
+        if (!IsJsonText(data))
+        {
+            throw new ArgumentException("Item data must be JSON text.", paramName);
+        }
+    }
+
     public static string Operations(IReadOnlyList<BatchOperation> operations)
     {
         ArgumentNullException.ThrowIfNull(operations);
+        ValidateOperations(operations);
         using var stream = new MemoryStream();
         using (var writer = new Utf8JsonWriter(stream))
         {
@@ -157,20 +178,12 @@ internal static class JsonWire
 
     public static T Read<T>(string json)
     {
-        try
-        {
-            var value = JsonSerializer.Deserialize<T>(json, ReadOptions);
-            if (value is null)
-            {
-                throw new JsonException("The response was empty.");
-            }
+        return ReadCore<T>(json, statusCode: null);
+    }
 
-            return value;
-        }
-        catch (JsonException exception)
-        {
-            throw new AgentConnectException(AgentConnectErrorKind.Server, LibraryMessages.Unreadable, innerException: exception);
-        }
+    public static T ReadResponse<T>(string json, int statusCode)
+    {
+        return ReadCore<T>(json, statusCode);
     }
 
     public static McpWorkspacePage ReadMcpWorkspaces(string json)
@@ -326,7 +339,7 @@ internal static class JsonWire
 
                 writer.WriteStartObject();
                 writer.WriteString("path", condition.Path);
-                writer.WriteString("op", condition.Op);
+                writer.WriteString("op", OperatorName(condition.Op));
                 writer.WritePropertyName("value");
                 condition.Value.WriteTo(writer);
                 writer.WriteEndObject();
@@ -367,7 +380,7 @@ internal static class JsonWire
         WriteString(writer, "listId", operation.ListId);
         WriteString(writer, "itemId", operation.ItemId);
         WriteRaw(writer, "schema", Raw(operation.Schema));
-        WriteRaw(writer, "data", Raw(operation.Data));
+        WriteRaw(writer, "data", operation.Data);
         writer.WriteEndObject();
     }
 
@@ -472,6 +485,231 @@ internal static class JsonWire
         }
 
         return Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    private static T ReadCore<T>(string json, int? statusCode)
+    {
+        try
+        {
+            var value = JsonSerializer.Deserialize<T>(json, ReadOptions);
+            if (value is null)
+            {
+                throw new JsonException("The response was empty.");
+            }
+
+            return value;
+        }
+        catch (JsonException exception)
+        {
+            throw new AgentConnectException(
+                AgentConnectErrorKind.Server,
+                LibraryMessages.Unreadable,
+                statusCode,
+                innerException: exception);
+        }
+    }
+
+    private static string OperatorName(FilterOperator op)
+    {
+        if (!Enum.IsDefined(op))
+        {
+            throw new ArgumentException("The filter operator is not one of the nine AgentConnect operators.");
+        }
+
+        return op switch
+        {
+            FilterOperator.Eq => "eq",
+            FilterOperator.Ne => "ne",
+            FilterOperator.Lt => "lt",
+            FilterOperator.Le => "le",
+            FilterOperator.Gt => "gt",
+            FilterOperator.Ge => "ge",
+            FilterOperator.In => "in",
+            FilterOperator.StartsWith => "startsWith",
+            FilterOperator.Contains => "contains",
+            _ => throw new ArgumentException("The filter operator is not one of the nine AgentConnect operators."),
+        };
+    }
+
+    private static void ValidateOperations(IReadOnlyList<BatchOperation> operations)
+    {
+        foreach (var operation in operations)
+        {
+            if (!string.Equals(operation.Type, "item", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            // Item get and delete do not send data. Item upsert data is the JSON text.
+            if (operation.Data is null)
+            {
+                if (string.Equals(operation.Op, "upsert", StringComparison.Ordinal))
+                {
+                    throw new ArgumentNullException(nameof(operation.Data));
+                }
+
+                continue;
+            }
+
+            if (!IsJsonText(operation.Data))
+            {
+                throw new ArgumentException("Item data must be JSON text.", nameof(operation.Data));
+            }
+        }
+    }
+
+    private static bool IsJsonText(string data)
+    {
+        if (string.IsNullOrWhiteSpace(data))
+        {
+            return false;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(data);
+            return true;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
+    }
+
+    private static bool TryGet(JsonElement root, string name, out JsonElement value)
+    {
+        foreach (var property in root.EnumerateObject())
+        {
+            if (property.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+            {
+                value = property.Value;
+                return true;
+            }
+        }
+
+        value = default;
+        return false;
+    }
+
+    private static string RequiredString(JsonElement root, string name)
+    {
+        if (!TryGet(root, name, out var value) || value.ValueKind != JsonValueKind.String)
+        {
+            throw new JsonException("The response did not include " + name + ".");
+        }
+
+        return value.GetString() ?? throw new JsonException("The response did not include " + name + ".");
+    }
+
+    private static int RequiredInt(JsonElement root, string name)
+    {
+        if (!TryGet(root, name, out var value) || value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var number))
+        {
+            throw new JsonException("The response did not include " + name + ".");
+        }
+
+        return number;
+    }
+
+    private static string? OptionalString(JsonElement root, string name)
+    {
+        if (!TryGet(root, name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        if (value.ValueKind != JsonValueKind.String)
+        {
+            throw new JsonException("The response did not include " + name + ".");
+        }
+
+        return value.GetString();
+    }
+
+    private static string? RawOrNull(JsonElement root, string name)
+    {
+        if (!TryGet(root, name, out var value) || value.ValueKind == JsonValueKind.Null)
+        {
+            return null;
+        }
+
+        return value.GetRawText();
+    }
+
+    private static void RequireObject(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            throw new JsonException("The response was not an object.");
+        }
+    }
+
+    private sealed class ItemJsonConverter : JsonConverter<Item>
+    {
+        public override Item Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var root = document.RootElement;
+            RequireObject(root);
+            return new Item
+            {
+                Id = RequiredString(root, "id"),
+                SchemaVersion = RequiredInt(root, "schemaVersion"),
+                Data = RawOrNull(root, "data"),
+            };
+        }
+
+        public override void Write(Utf8JsonWriter writer, Item value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", value.Id);
+            writer.WriteNumber("schemaVersion", value.SchemaVersion);
+            if (value.Data is not null)
+            {
+                writer.WritePropertyName("data");
+                writer.WriteRawValue(value.Data);
+            }
+
+            writer.WriteEndObject();
+        }
+    }
+
+    private sealed class ListRecordJsonConverter : JsonConverter<ListRecord>
+    {
+        public override ListRecord Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            using var document = JsonDocument.ParseValue(ref reader);
+            var root = document.RootElement;
+            RequireObject(root);
+            return new ListRecord
+            {
+                Id = RequiredString(root, "id"),
+                Name = RequiredString(root, "name"),
+                SchemaVersion = RequiredInt(root, "schemaVersion"),
+                Description = OptionalString(root, "description"),
+                Schema = RawOrNull(root, "schema"),
+            };
+        }
+
+        public override void Write(Utf8JsonWriter writer, ListRecord value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", value.Id);
+            writer.WriteString("name", value.Name);
+            writer.WriteNumber("schemaVersion", value.SchemaVersion);
+            if (value.Description is not null)
+            {
+                writer.WriteString("description", value.Description);
+            }
+
+            if (value.Schema is not null)
+            {
+                writer.WritePropertyName("schema");
+                writer.WriteRawValue(value.Schema);
+            }
+
+            writer.WriteEndObject();
+        }
     }
 
     #endregion

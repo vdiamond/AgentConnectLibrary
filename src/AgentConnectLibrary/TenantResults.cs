@@ -28,14 +28,39 @@ public sealed record TenantCreated
     public required bool EmailSent { get; init; }
 }
 
-/// <summary>A Tenant's page sizes.</summary>
-public sealed record TenantSettings
+/// <summary>
+/// A Tenant returned by <c>GET /tenant</c>, <c>PATCH /tenant</c>, and each entry of <c>GET /tenants</c>.
+/// The first Member's token and <c>emailSent</c> are not on this model; they are only on <see cref="TenantCreated"/>.
+/// </summary>
+public sealed record Tenant
 {
+    /// <summary>Gets the Tenant id.</summary>
+    public required string Id { get; init; }
+
+    /// <summary>Gets the name.</summary>
+    public required string Name { get; init; }
+
+    /// <summary>Gets the status, <c>Active</c> or <c>Suspended</c>.</summary>
+    public required string Status { get; init; }
+
     /// <summary>Gets the default page size.</summary>
     public required int PageSizeDefault { get; init; }
 
     /// <summary>Gets the maximum page size.</summary>
     public required int PageSizeMax { get; init; }
+
+    /// <summary>Gets the first Member's id.</summary>
+    public required string FirstMemberId { get; init; }
+}
+
+/// <summary>One page of Tenants from <c>GET /tenants</c>. The library does not follow the continuation token.</summary>
+public sealed record TenantPage
+{
+    /// <summary>Gets the Tenants on this page.</summary>
+    public required IReadOnlyList<Tenant> Tenants { get; init; }
+
+    /// <summary>Gets the continuation token when another page exists.</summary>
+    public string? Continuation { get; init; }
 }
 
 /// <summary>A Tenant status after suspend or resume.</summary>

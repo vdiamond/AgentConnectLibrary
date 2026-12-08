@@ -46,6 +46,7 @@ public sealed class CatalogTests
         "GetTenantAsync",
         "ListListsAsync",
         "ListMembersAsync",
+        "ListTenantsAsync",
         "ListWorkspaceMembersAsync",
         "ListWorkspacesAsync",
         "QueryItemsAsync",
@@ -75,7 +76,7 @@ public sealed class CatalogTests
         };
         using var client = Clients.Create(handler);
         var schema = JsonValues.Parse("""{"type":"object"}""");
-        var data = JsonValues.Parse("""{"name":"Ada"}""");
+        const string Data = """{"name":"Ada"}""";
         await client.Mcp.ListWorkspacesAsync();
         await client.Mcp.UpdateWorkspaceAsync("w1", name: "Ops");
         await client.Mcp.ListListsAsync("w1");
@@ -86,7 +87,7 @@ public sealed class CatalogTests
         await client.Mcp.UpdateSchemaAsync("w1", "l1", schema);
         await client.Mcp.QueryItemsAsync("w1", "l1", "full");
         await client.Mcp.GetItemAsync("w1", "l1", "i1");
-        await client.Mcp.UpsertItemAsync("w1", "l1", data, "i1");
+        await client.Mcp.UpsertItemAsync("w1", "l1", Data, "i1");
         await client.Mcp.DeleteItemAsync("w1", "l1", "i1");
         await client.Mcp.InviteMemberAsync("w1", "ann@example.com", WorkspaceRole.WorkspaceWrite);
         await client.Mcp.ChangeWorkspaceRoleAsync("w1", "ann@example.com", WorkspaceRole.WorkspaceRead);
@@ -137,8 +138,9 @@ public sealed class CatalogTests
         };
         using var client = Clients.Create(handler);
         var schema = JsonValues.Parse("""{"type":"object"}""");
-        var data = JsonValues.Parse("""{"name":"Ada"}""");
+        const string Data = """{"name":"Ada"}""";
         await client.Rest.CreateTenantAsync("Acme", "ann@example.com");
+        await client.Rest.ListTenantsAsync();
         await client.Rest.SendTenantInvitationAsync("t1");
         await client.Rest.SuspendTenantAsync("t1");
         await client.Rest.ResumeTenantAsync("t1");
@@ -168,7 +170,7 @@ public sealed class CatalogTests
         await client.Rest.GetSchemaAsync("w1", "l1");
         await client.Rest.QueryItemsAsync("w1", "l1", "full");
         await client.Rest.GetItemAsync("w1", "l1", "i1");
-        await client.Rest.UpsertItemAsync("w1", "l1", "i1", data);
+        await client.Rest.UpsertItemAsync("w1", "l1", "i1", Data);
         await client.Rest.DeleteItemAsync("w1", "l1", "i1");
         await client.Rest.BatchAsync([new BatchOperation { Op = "get", Type = "item", WorkspaceId = "w1", ListId = "l1", ItemId = "i1" }]);
 
@@ -176,6 +178,7 @@ public sealed class CatalogTests
         Assert.Equal(
             [
                 "POST tenants",
+                "GET tenants",
                 "POST tenants/t1/send-invitation",
                 "POST tenants/t1/suspend",
                 "POST tenants/t1/resume",
@@ -211,13 +214,13 @@ public sealed class CatalogTests
             ],
             actual);
 
-        foreach (var request in handler.Requests.Take(5))
+        foreach (var request in handler.Requests.Take(6))
         {
             Assert.Equal("admin-key", request.AdminKey);
             Assert.Null(request.Authorization);
         }
 
-        foreach (var request in handler.Requests.Skip(5))
+        foreach (var request in handler.Requests.Skip(6))
         {
             Assert.Equal("Bearer member-token", request.Authorization);
             Assert.Null(request.AdminKey);

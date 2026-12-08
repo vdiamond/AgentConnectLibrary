@@ -33,8 +33,8 @@ internal sealed class AgentConnectTransport
         TimeSpan? timeout,
         CancellationToken cancellationToken)
     {
-        var json = await SendRestAsync(snapshot, admin, method, segments, body, query, timeout, cancellationToken).ConfigureAwait(false);
-        return JsonWire.Read<T>(json);
+        var sent = await SendRestAsync(snapshot, admin, method, segments, body, query, timeout, cancellationToken).ConfigureAwait(false);
+        return JsonWire.ReadResponse<T>(sent.Body, sent.StatusCode);
     }
 
     public async Task<string> ToolAsync(
@@ -106,13 +106,15 @@ internal sealed class AgentConnectTransport
         ClientInfo = new Implementation
         {
             Name = "AgentConnectLibrary",
-            Version = "0.6.0",
+            Version = "0.8.0",
         },
     };
 
+    private const double MaxCancellationMilliseconds = 4294967294d;
+
     private readonly HttpMessageHandler _handler;
 
-    private async Task<string> SendRestAsync(
+    private async Task<(string Body, int StatusCode)> SendRestAsync(
         ClientSnapshot snapshot,
         bool admin,
         HttpMethod method,
@@ -160,6 +162,12 @@ internal sealed class AgentConnectTransport
             var responseBody = response.Content is null
                 ? ""
                 : await response.Content.ReadAsStringAsync(linked.Token).ConfigureAwait(false);
+            var statusCode = (int)response.StatusCode;
+            if (statusCode is >= 300 and <= 399)
+            {
+                throw new AgentConnectException(AgentConnectErrorKind.Server, LibraryMessages.Redirect, statusCode);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 string? retryAfter = null;
@@ -171,11 +179,11 @@ internal sealed class AgentConnectTransport
                 throw new AgentConnectException(
                     AgentConnectErrorKind.Server,
                     ErrorText(responseBody),
-                    (int)response.StatusCode,
+                    statusCode,
                     retryAfter);
             }
 
-            return responseBody;
+            return (responseBody, statusCode);
         }
         catch (Exception exception) when (exception is not AgentConnectException)
         {
@@ -255,14 +263,22 @@ internal sealed class AgentConnectTransport
         }
         catch (JsonException)
         {
-            // The body is not an AgentConnect error object. Return it unchanged.
+            // A proxy or gateway can return HTML. The caller gets one library sentence, not that body.
+            var marker = "Response body: ";
+            var index = body.LastIndexOf(marker, StringComparison.Ordinal);
+            if (index >= 0)
+            {
+                return ErrorText(body[(index + marker.Length)..]);
+            }
+
+            return LibraryMessages.NonJsonError;
         }
 
-        var marker = "Response body: ";
-        var index = body.LastIndexOf(marker, StringComparison.Ordinal);
-        if (index >= 0)
+        var wrapped = "Response body: ";
+        var wrappedAt = body.LastIndexOf(wrapped, StringComparison.Ordinal);
+        if (wrappedAt >= 0)
         {
-            return ErrorText(body[(index + marker.Length)..]);
+            return ErrorText(body[(wrappedAt + wrapped.Length)..]);
         }
 
         return body;
@@ -296,6 +312,12 @@ internal sealed class AgentConnectTransport
         if (timeout <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(callTimeout), LibraryMessages.BadTimeout);
+        }
+
+        // CancellationTokenSource rejects a delay whose millisecond count does not fit in 32 bits.
+        if (timeout.TotalMilliseconds > MaxCancellationMilliseconds)
+        {
+            throw new ArgumentOutOfRangeException(nameof(callTimeout), LibraryMessages.TimeoutTooLarge);
         }
 
         return timeout;

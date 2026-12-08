@@ -16,7 +16,7 @@ public sealed class AgentConnectClientOptions
     /// <summary>Gets or sets the Member token sent as <c>Authorization: Bearer</c>.</summary>
     public string? MemberToken { get; set; }
 
-    /// <summary>Gets or sets the platform admin key sent as <c>X-Admin-Key</c> on the five platform-operator routes.</summary>
+    /// <summary>Gets or sets the platform admin key sent as <c>X-Admin-Key</c> on the six platform-operator routes.</summary>
     public string? AdminKey { get; set; }
 
     /// <summary>Gets or sets the default timeout. Null uses 30 seconds.</summary>
@@ -78,10 +78,10 @@ public sealed class AgentConnectClient : IDisposable
         Rest = new AgentConnectRest(this);
     }
 
-    /// <summary>Gets the MCP surface. It has one method for each AgentConnect v9 tool.</summary>
+    /// <summary>Gets the MCP surface. It has one method for each Approved AgentConnect v11 tool.</summary>
     public AgentConnectMcp Mcp { get; }
 
-    /// <summary>Gets the REST surface. It has one method for each AgentConnect v9 endpoint.</summary>
+    /// <summary>Gets the REST surface. It has one method for each Approved AgentConnect v11 endpoint.</summary>
     public AgentConnectRest Rest { get; }
 
     /// <summary>Gets or sets the MCP server URL used by calls that start after the change.</summary>

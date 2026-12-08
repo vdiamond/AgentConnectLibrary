@@ -9,10 +9,11 @@ public sealed class PathSegmentTests
     private static readonly string[] BadSegments = [".", "..", ""];
 
     [Fact]
+    [Trait("Spec", "T-36")]
     public async Task EveryRestPathParameter_DotDotEmpty_ThrowsAndSendsNothing()
     {
         var schema = JsonValues.Parse("""{"type":"object"}""");
-        var data = JsonValues.Parse("""{"name":"Ada"}""");
+        const string Data = """{"name":"Ada"}""";
         foreach (var bad in BadSegments)
         {
             await RejectAsync("SendTenantInvitationAsync", client => client.Rest.SendTenantInvitationAsync(bad));
@@ -47,9 +48,9 @@ public sealed class PathSegmentTests
             await RejectAsync("GetItemAsync id", client => client.Rest.GetItemAsync(bad, "l1", "i1"));
             await RejectAsync("GetItemAsync listId", client => client.Rest.GetItemAsync("w1", bad, "i1"));
             await RejectAsync("GetItemAsync itemId", client => client.Rest.GetItemAsync("w1", "l1", bad));
-            await RejectAsync("UpsertItemAsync id", client => client.Rest.UpsertItemAsync(bad, "l1", "i1", data));
-            await RejectAsync("UpsertItemAsync listId", client => client.Rest.UpsertItemAsync("w1", bad, "i1", data));
-            await RejectAsync("UpsertItemAsync itemId", client => client.Rest.UpsertItemAsync("w1", "l1", bad, data));
+            await RejectAsync("UpsertItemAsync id", client => client.Rest.UpsertItemAsync(bad, "l1", "i1", Data));
+            await RejectAsync("UpsertItemAsync listId", client => client.Rest.UpsertItemAsync("w1", bad, "i1", Data));
+            await RejectAsync("UpsertItemAsync itemId", client => client.Rest.UpsertItemAsync("w1", "l1", bad, Data));
             await RejectAsync("DeleteItemAsync id", client => client.Rest.DeleteItemAsync(bad, "l1", "i1"));
             await RejectAsync("DeleteItemAsync listId", client => client.Rest.DeleteItemAsync("w1", bad, "i1"));
             await RejectAsync("DeleteItemAsync itemId", client => client.Rest.DeleteItemAsync("w1", "l1", bad));

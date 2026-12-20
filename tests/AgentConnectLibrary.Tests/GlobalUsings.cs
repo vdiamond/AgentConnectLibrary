@@ -1,1 +1,10 @@
+global using AgentConnectLibrary;
+global using EasyJsonSchema;
+global using Table;
 global using Xunit;
+global using ItemRecord = AgentConnectLibrary.Rest.ItemRecord;
+global using ListRecord = AgentConnectLibrary.Rest.ListRecord;
+global using MemberRecord = AgentConnectLibrary.Rest.MemberRecord;
+global using TenantRecord = AgentConnectLibrary.Rest.TenantRecord;
+global using WorkspaceMemberRecord = AgentConnectLibrary.Rest.WorkspaceMemberRecord;
+global using WorkspaceRecord = AgentConnectLibrary.Rest.WorkspaceRecord;

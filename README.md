@@ -7,9 +7,20 @@ Guidance for Cursor agents is in [AGENTS.md](AGENTS.md).
 The library has two surfaces on one client:
 
 - `Mcp` has one async method for each of the 19 MCP tools.
-- `Rest` has one async method for each of the 34 REST endpoints.
+- `Rest` is the `Services` interface. Each method returns `ServiceResult<T>`. List methods read every page.
 
-You pass the MCP URL, the REST base URL, a Member token, and an optional platform admin key once. Each call is asynchronous, uses a 30 second timeout unless you change it, and returns a typed model. AgentConnect still enforces its own rules. This library does not.
+You pass the MCP URL, the REST base URL, a Member token, and an optional platform admin key once. Each call is asynchronous and uses a 30 second timeout unless you change it. AgentConnect still enforces its own rules. This library does not.
+
+## Breaking changes in v0.10
+
+The new REST surface breaks every caller compiled against the v0.8 REST surface.
+
+- `AgentConnectClient.Rest` is `Services`, not the v0.8 REST class.
+- REST results are `ServiceResult<T>`. A call failure sets `Error` and does not throw.
+- REST entities are the records in `AgentConnectLibrary.Rest`.
+- REST Item data uses DynamicTable (`IDynamicTable`, `IRow`).
+- REST filters use `QueryOptionsBuilder<T>`.
+- REST Batch is four methods: `BatchMembersAsync`, `BatchWorkspacesAsync`, `BatchListsAsync`, `BatchItemsAsync`.
 
 ## Breaking changes in v0.8
 
@@ -21,14 +32,27 @@ v0.8 breaks callers compiled against v0.6:
 
 ## Build and test
 
+Clone with submodules:
+
+```bash
+git clone --recurse-submodules https://github.com/vdiamond/AgentConnectLibrary.git
+```
+
+Then, from the repository root:
+
 ```bash
 dotnet build
 dotnet test
 ```
 
-Both commands use the repo root. Tests talk to stubbed HTTP and MCP endpoints. They do not need a live AgentConnect server.
+Tests talk to stubbed HTTP and MCP endpoints. They do not need a live AgentConnect server.
 
 The library project is `src/AgentConnectLibrary`. Its output is `AgentConnectLibrary.dll`.
+
+Dependencies, pinned as git submodules:
+
+- EasyJsonSchema `84f47e3d` at `external/EasyJsonSchema` (MIT)
+- DynamicTable `66f9a6de` at `external/DynamicTable` (GPL-3.0). The library references `Table/Table/Table.csproj` only.
 
 ## Use the library
 
@@ -36,6 +60,7 @@ Reference `AgentConnectLibrary.dll`, or a project reference to `src/AgentConnect
 
 ```csharp
 using AgentConnectLibrary;
+using AgentConnectLibrary.Rest;
 
 using var client = new AgentConnectClient(
     mcpServerUrl: "https://connect.example/mcp",
@@ -49,46 +74,28 @@ foreach (var entry in workspaces.Workspaces)
     Console.WriteLine($"{entry.Row}: {entry.Entity.Name} ({entry.Entity.Id})");
 }
 
-var settings = await client.Rest.GetTenantAsync();
+var tenant = await client.Rest.GetTenantAsync();
+if (!tenant.IsSuccess)
+{
+    Console.WriteLine(tenant.Error);
+}
 
-var items = await client.Rest.QueryItemsAsync(
-    "workspace-id",
-    "list-id",
-    shape: "full",
-    schemaVersion: SchemaVersionFilter.BelowCurrent,
-    where:
-    [
-        new FilterCondition
-        {
-            Path = "status",
-            Op = FilterOperator.Eq,
-            Value = JsonValues.String("open"),
-        },
-    ],
-    pageSize: 50);
+var listed = await client.Rest.ListWorkspacesAsync(
+    Query.For<WorkspaceRecord>().Where(w => w.Name, FilterOperator.StartsWith, "Ops"));
 ```
 
-`schemaVersion`, `where`, and `orderBy` on `Rest.QueryItemsAsync` are sent together as one URL-encoded JSON `query` parameter. `shape`, `pageSize`, and `continuation` are plain query parameters.
+A caller that writes `using AgentConnectLibrary;` must name the REST List record `AgentConnectLibrary.Rest.ListRecord`. `Rest.ListRecord` does not resolve in that namespace. A caller that writes both `using AgentConnectLibrary;` and `using AgentConnectLibrary.Rest;` gets an ambiguous `ListRecord` and must qualify it or use an alias. The MCP `ListRecord` stays `AgentConnectLibrary.ListRecord`.
 
-Leave `description` unset to omit it. Pass null to clear it:
+`schema.ToTable()` builds a DynamicTable from an EasyJsonSchema document. `Rest.QueryItemsAsync` asks for `shape` `full`, reads every page, and fills that table. `schemaVersion`, `where`, and `orderBy` go inside the REST `query` JSON.
 
-```csharp
-await client.Rest.UpdateWorkspaceAsync("workspace-id", description: null);
-```
+On `UpdateWorkspaceAsync` and `UpdateListAsync`, `name` is always sent. A null `description` is sent as JSON null.
 
-A list call returns one page. When `Continuation` is set, pass it on the next call. The library does not walk pages and does not retry.
+A REST List call follows continuation tokens and returns every record. An MCP list call still returns one page. The library does not retry.
 
 Change `client.MemberToken`, `client.AdminKey`, `client.McpServerUrl`, `client.RestBaseUrl`, or `client.Timeout` for calls that have not started. A call already running keeps the credentials it started with. One instance can be used from several threads.
 
 Platform-operator calls (`CreateTenantAsync`, `ListTenantsAsync`, `SendTenantInvitationAsync`, `SuspendTenantAsync`, `ResumeTenantAsync`, `DeleteTenantAsync`) send `X-Admin-Key` and do not send the Member token. Every other call sends `Authorization: Bearer` and does not send the admin key.
 
-The library's own HTTP handler does not follow redirects. A 3xx response throws `AgentConnectException` with `Kind` `Server`, that status, and the message `The server returned a redirect, which the library does not follow.` If you supply your own handler, that handler is your responsibility. .NET drops `Authorization` on a redirect but not `X-Admin-Key`, so a handler that follows redirects can leak the admin key. Do not let `X-Admin-Key` leak on a redirect.
+The library's own HTTP handler does not follow redirects. On MCP, a 3xx throws `AgentConnectException`. On REST, a 3xx returns `ServiceResult` with `Error` `The server returned a redirect, which the library does not follow.` If you supply your own handler, that handler is your responsibility. .NET drops `Authorization` on a redirect but not `X-Admin-Key`, so a handler that follows redirects can leak the admin key. Do not let `X-Admin-Key` leak on a redirect.
 
-```csharp
-client.Timeout = TimeSpan.FromSeconds(60);
-await client.Mcp.ListWorkspacesAsync(timeout: TimeSpan.FromSeconds(10), cancellationToken: CancellationToken.None);
-```
-
-Canceling the token throws `OperationCanceledException`. The library timeout throws `AgentConnectException` with `Kind` `Timeout`. A connection failure uses `Kind` `Transport`. An AgentConnect error uses `Kind` `Server`, with the HTTP status when there is one and the server's error text unchanged. `RetryAfter` is the raw `Retry-After` header when the server sends one.
-
-Schema documents and batch `result` values are `JsonElement`. They are sent and returned as JSON, not mapped to other C# types. Item `data` is JSON text (`string`), sent and returned unchanged. `JsonValues.Parse` keeps the text you wrote for a schema or a filter value. A non-JSON error body uses the message `The server returned an error response that is not JSON.` An unreadable success body uses `The response could not be read.`
+Canceling the token throws `OperationCanceledException`. On MCP, the library timeout throws `AgentConnectException` with `Kind` `Timeout`. On REST, the timeout, a transport failure, and an AgentConnect error are returned in `ServiceResult.Error`. The AgentConnect error text is unchanged.

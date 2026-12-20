@@ -75,14 +75,14 @@ public sealed class AgentConnectClient : IDisposable
         };
         Transport = new AgentConnectTransport(_handler);
         Mcp = new AgentConnectMcp(this);
-        Rest = new AgentConnectRest(this);
+        Rest = new Services(this);
     }
 
     /// <summary>Gets the MCP surface. It has one method for each Approved AgentConnect v11 tool.</summary>
     public AgentConnectMcp Mcp { get; }
 
-    /// <summary>Gets the REST surface. It has one method for each Approved AgentConnect v11 endpoint.</summary>
-    public AgentConnectRest Rest { get; }
+    /// <summary>Gets the REST surface. It is the Services interface.</summary>
+    public Services Rest { get; }
 
     /// <summary>Gets or sets the MCP server URL used by calls that start after the change.</summary>
     public string? McpServerUrl

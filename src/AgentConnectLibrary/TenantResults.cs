@@ -1,7 +1,7 @@
 namespace AgentConnectLibrary;
 
 /// <summary>The Tenant created by <c>POST /tenants</c>, including the first Member's token once.</summary>
-public sealed record TenantCreated
+internal sealed record TenantCreated
 {
     /// <summary>Gets the Tenant id.</summary>
     public required string Id { get; init; }
@@ -32,7 +32,7 @@ public sealed record TenantCreated
 /// A Tenant returned by <c>GET /tenant</c>, <c>PATCH /tenant</c>, and each entry of <c>GET /tenants</c>.
 /// The first Member's token and <c>emailSent</c> are not on this model; they are only on <see cref="TenantCreated"/>.
 /// </summary>
-public sealed record Tenant
+internal sealed record Tenant
 {
     /// <summary>Gets the Tenant id.</summary>
     public required string Id { get; init; }
@@ -54,7 +54,7 @@ public sealed record Tenant
 }
 
 /// <summary>One page of Tenants from <c>GET /tenants</c>. The library does not follow the continuation token.</summary>
-public sealed record TenantPage
+internal sealed record TenantPage
 {
     /// <summary>Gets the Tenants on this page.</summary>
     public required IReadOnlyList<Tenant> Tenants { get; init; }
@@ -64,14 +64,14 @@ public sealed record TenantPage
 }
 
 /// <summary>A Tenant status after suspend or resume.</summary>
-public sealed record TenantStatus
+internal sealed record TenantStatus
 {
     /// <summary>Gets the status, <c>Active</c> or <c>Suspended</c>.</summary>
     public required string Status { get; init; }
 }
 
 /// <summary>Whether an email was sent. <c>false</c> is a successful result, not an exception.</summary>
-public sealed record EmailResult
+internal sealed record EmailResult
 {
     /// <summary>Gets whether the email was sent.</summary>
     public required bool EmailSent { get; init; }
@@ -85,7 +85,7 @@ public sealed record DeletedResult
 }
 
 /// <summary>A regenerated Member token. The plaintext token is returned once.</summary>
-public sealed record TokenRegenerated
+internal sealed record TokenRegenerated
 {
     /// <summary>Gets when the new token was issued.</summary>
     public required DateTimeOffset LastTokenIssued { get; init; }

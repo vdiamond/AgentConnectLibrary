@@ -17,7 +17,7 @@ public sealed record Item
 }
 
 /// <summary>One REST page of Items. There is no row number.</summary>
-public sealed record ItemPage
+internal sealed record ItemPage
 {
     /// <summary>Gets the Items on this page.</summary>
     public required IReadOnlyList<Item> Items { get; init; }

@@ -20,7 +20,7 @@ public sealed record Workspace
 }
 
 /// <summary>One REST page of Workspaces. There is no row number.</summary>
-public sealed record WorkspacePage
+internal sealed record WorkspacePage
 {
     /// <summary>Gets the Workspaces on this page.</summary>
     public required IReadOnlyList<Workspace> Workspaces { get; init; }
@@ -40,7 +40,7 @@ public sealed record McpWorkspacePage
 }
 
 /// <summary>A Workspace that was just created, including the initial role assignments.</summary>
-public sealed record WorkspaceCreated
+internal sealed record WorkspaceCreated
 {
     /// <summary>Gets the Workspace id.</summary>
     public required string Id { get; init; }
@@ -56,7 +56,7 @@ public sealed record WorkspaceCreated
 }
 
 /// <summary>An email and role sent when creating a Workspace or adding a Workspace member.</summary>
-public sealed record WorkspaceMemberInput
+internal sealed record WorkspaceMemberInput
 {
     /// <summary>Gets the email.</summary>
     public required string Email { get; init; }

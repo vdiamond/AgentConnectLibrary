@@ -175,7 +175,7 @@ internal static class Payloads
 
     public const string Workspace = """{"id":"w1","name":"Ops","description":"Desk"}""";
 
-    public const string WorkspacePage = """{"workspaces":[{"id":"w1","name":"Ops","description":"Desk","role":"WorkspaceOwner"}],"continuation":"next"}""";
+    public const string WorkspacePage = """{"workspaces":[{"id":"w1","name":"Ops","description":"Desk","role":"WorkspaceOwner"}]}""";
 
     public const string McpWorkspacePage = """{"workspaces":[{"id":"w1","name":"Ops","description":"Desk","role":"WorkspaceOwner","row":1}],"continuation":"next"}""";
 
@@ -194,6 +194,10 @@ internal static class Payloads
     public const string McpListPage = """{"lists":[{"id":"l1","name":"Tasks","schemaVersion":1,"row":1}]}""";
 
     public const string Schema = """{"schema":{"type":"object"},"schemaVersion":1}""";
+
+    public const string EasySchema = """{"properties":[{"name":"amount","type":"Decimal","required":true},{"name":"when","type":"DateTime"},{"name":"tags","type":"String[]"},{"name":"note","type":"String"}]}""";
+
+    public const string RestSchema = """{"schema":{"properties":[{"name":"amount","type":"Decimal","required":true},{"name":"when","type":"DateTime"},{"name":"tags","type":"String[]"},{"name":"note","type":"String"}]},"schemaVersion":1}""";
 
     public const string Item = """{"id":"i1","schemaVersion":1,"data":{"amount":1}}""";
 
@@ -243,16 +247,53 @@ internal static class Payloads
             "PATCH workspaces/w1/lists/l1" => List,
             "DELETE workspaces/w1/lists/l1" => Deleted,
             "GET workspaces/w1/lists" => ListPage,
-            "PUT workspaces/w1/lists/l1/schema" => Schema,
-            "GET workspaces/w1/lists/l1/schema" => Schema,
+            "PUT workspaces/w1/lists/l1/schema" => RestSchema,
+            "GET workspaces/w1/lists/l1/schema" => RestSchema,
             "GET workspaces/w1/lists/l1/items" => ItemPage,
             "GET workspaces/w1/lists/l1/items/i1" => Item,
             "PUT workspaces/w1/lists/l1/items/i1" => ItemUpserted,
             "DELETE workspaces/w1/lists/l1/items/i1" => Deleted,
-            "POST batch" => Batch,
+            "POST batch" => BatchFor(request.Body),
             _ => throw new InvalidOperationException("No stand-in body for " + key),
         };
         return StandInHandler.Json(json);
+    }
+
+    public static string BatchFor(string? body)
+    {
+        if (string.IsNullOrWhiteSpace(body))
+        {
+            return Batch;
+        }
+
+        using var document = JsonDocument.Parse(body);
+        var operations = document.RootElement.GetProperty("operations");
+        var builder = new System.Text.StringBuilder("{\"results\":[");
+        for (var index = 0; index < operations.GetArrayLength(); index++)
+        {
+            if (index > 0)
+            {
+                builder.Append(',');
+            }
+
+            var operation = operations[index];
+            var type = operation.GetProperty("type").GetString();
+            var op = operation.GetProperty("op").GetString();
+            builder.Append("{\"index\":").Append(index).Append(",\"status\":200,\"result\":");
+            builder.Append(type switch
+            {
+                "member" => MemberWithToken,
+                "workspace" => Workspace,
+                "list" => List,
+                "item" when op == "upsert" => ItemUpserted,
+                "item" when op == "get" => Item,
+                _ => Deleted,
+            });
+            builder.Append('}');
+        }
+
+        builder.Append("]}");
+        return builder.ToString();
     }
 
     public static string ToolJson(string name)
@@ -279,6 +320,23 @@ internal static class Payloads
             "query_members" => McpMemberPage,
             "batch" => Batch,
             _ => throw new InvalidOperationException("No stand-in body for " + name),
+        };
+    }
+}
+
+internal static class Schemas
+{
+    public static EasyJsonSchema.EasyJsonSchema Amount()
+    {
+        return new EasyJsonSchema.EasyJsonSchema
+        {
+            Properties =
+            [
+                new PropertyDef { Name = "amount", Type = "Decimal", Required = true },
+                new PropertyDef { Name = "when", Type = "DateTime" },
+                new PropertyDef { Name = "tags", Type = "String[]" },
+                new PropertyDef { Name = "note", Type = "String" },
+            ],
         };
     }
 }

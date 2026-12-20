@@ -4,13 +4,17 @@
     <RootNamespace>AgentConnectLibrary</RootNamespace>
     <AssemblyName>AgentConnectLibrary</AssemblyName>
     <Description>Typed C# client for the AgentConnect MCP server and REST API (Approved v11).</Description>
-    <Version>0.8.0</Version>
+    <Version>0.10.0</Version>
     <IsPackable>false</IsPackable>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.0" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\external\EasyJsonSchema\src\EasyJsonSchema\EasyJsonSchema.csproj" />
+    <ProjectReference Include="..\..\external\DynamicTable\Table\Table\Table.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="AgentConnectLibrary.Tests" />

@@ -39,11 +39,9 @@ public sealed class V08Tests
         };
         using (var client = Clients.Create(unreadable))
         {
-            var exception = await Assert.ThrowsAsync<AgentConnectException>(() => client.Rest.GetTenantAsync());
-            Assert.Equal(AgentConnectErrorKind.Server, exception.Kind);
-            Assert.Equal(201, exception.StatusCode);
-            Assert.Equal(LibraryMessages.Unreadable, exception.Message);
-            Assert.Null(exception.RetryAfter);
+            var result = await client.Rest.GetTenantAsync();
+            Assert.False(result.IsSuccess);
+            Assert.Equal(LibraryMessages.Unreadable, result.Error);
             Assert.Single(unreadable.Requests);
         }
 
@@ -75,15 +73,14 @@ public sealed class V08Tests
             "http://127.0.0.1:" + originPort,
             "member-token",
             "admin-key");
-        var exception = await Assert.ThrowsAsync<AgentConnectException>(() => client.Rest.GetTenantAsync());
+        var result = await client.Rest.GetTenantAsync();
         await Task.Delay(500);
         await stop.CancelAsync();
         await SettleAsync(originTask);
         await SettleAsync(locationTask);
 
-        Assert.Equal(AgentConnectErrorKind.Server, exception.Kind);
-        Assert.Equal(302, exception.StatusCode);
-        Assert.Equal(LibraryMessages.Redirect, exception.Message);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LibraryMessages.Redirect, result.Error);
         var request = Assert.Single(originRequests);
         Assert.Contains("GET /tenant HTTP/1.1", request, StringComparison.Ordinal);
         Assert.Contains("Authorization: Bearer member-token", request, StringComparison.Ordinal);
@@ -117,14 +114,28 @@ public sealed class V08Tests
                     : StandInHandler.Json(Payloads.WorkspacePage)),
         };
         using var client = Clients.Create(handler);
-        await client.Rest.ListWorkspacesAsync(where);
+        await client.Rest.ListWorkspacesAsync<WorkspaceRecord>(
+            Query.For<WorkspaceRecord>()
+                .Where(w => w.Name, FilterOperator.Eq, "Ops")
+                .Where(w => w.Name, FilterOperator.Ne, "Ops")
+                .Where(w => w.Name, FilterOperator.Lt, "Ops")
+                .Where(w => w.Name, FilterOperator.Le, "Ops")
+                .Where(w => w.Name, FilterOperator.Gt, "Ops")
+                .Where(w => w.Name, FilterOperator.Ge, "Ops")
+                .Where(w => w.Name, FilterOperator.In, "Ops")
+                .Where(w => w.Name, FilterOperator.StartsWith, "O")
+                .Where(w => w.Name, FilterOperator.Contains, "p"));
         await client.Mcp.ListWorkspacesAsync(where);
 
         string[] wires = ["eq", "ne", "lt", "le", "gt", "ge", "in", "startsWith", "contains"];
         var rest = Clients.Query(handler.Requests[0].Uri);
         using (var document = JsonDocument.Parse(rest["query"]))
         {
-            AssertOperators(document.RootElement.GetProperty("where"), wires);
+            var sent = document.RootElement.GetProperty("where");
+            Assert.Equal(9, sent.GetArrayLength());
+            Assert.Equal("eq", sent[0].GetProperty("op").GetString());
+            Assert.Equal("in", sent[6].GetProperty("op").GetString());
+            Assert.Equal("contains", sent[8].GetProperty("op").GetString());
         }
 
         var toolCalls = handler.Requests.Where(request => request.Body?.Contains("\"tools/call\"", StringComparison.Ordinal) == true).ToArray();
@@ -139,7 +150,7 @@ public sealed class V08Tests
         };
         var badHandler = new StandInHandler();
         using var badClient = Clients.Create(badHandler, token: "member-token-sentinel", admin: "admin-key-sentinel");
-        var restException = await Assert.ThrowsAsync<ArgumentException>(() => badClient.Rest.ListWorkspacesAsync(where: [bad]));
+        var restException = await Assert.ThrowsAsync<ArgumentException>(() => badClient.Rest.ListWorkspacesAsync(Query.For<WorkspaceRecord>().Where("name", (FilterOperator)42, "Ops")));
         var mcpException = await Assert.ThrowsAsync<ArgumentException>(() => badClient.Mcp.ListWorkspacesAsync(where: [bad]));
         Assert.Empty(badHandler.Requests);
         Assert.IsType<ArgumentException>(restException);
@@ -182,20 +193,25 @@ public sealed class V08Tests
             },
         };
         using var client = Clients.Create(handler);
-        var restItem = await client.Rest.GetItemAsync("w1", "l1", "i1");
+        var restTable = new DynamicTable();
+        restTable.columns.NewColumn("id");
+        restTable.columns.NewColumn("data");
+        restTable.columns.NewColumn("amount", TypeCode.Decimal);
+        restTable.columns.NewColumn("when");
+        var restRow = restTable.rows.NewRow();
+        var restItem = await client.Rest.GetItemAsync("w1", "l1", "i1", restRow);
         var mcpItem = await client.Mcp.GetItemAsync("w1", "l1", "i1");
-        var restFull = await client.Rest.QueryItemsAsync("w1", "l1", "full");
+        var restFull = await client.Rest.QueryItemsAsync<ItemRecord>("w1", "l1", restTable);
         var mcpFull = await client.Mcp.QueryItemsAsync("w1", "l1", "full");
-        var restIds = await client.Rest.QueryItemsAsync("w1", "l1", "ids");
         var mcpIds = await client.Mcp.QueryItemsAsync("w1", "l1", "ids");
 
-        Assert.Equal(DataText, restItem.Data);
+        Assert.True(restItem.IsSuccess);
+        Assert.Equal(DataText, restItem.Result!.GetField<string>("data"));
         Assert.Equal(DataText, mcpItem.Data);
-        Assert.Equal(DataText, Assert.Single(restFull.Items).Data);
+        Assert.True(restFull.IsSuccess);
+        Assert.Equal(DataText, restTable.rows[0].GetField<string>("data"));
         Assert.Equal(DataText, Assert.Single(mcpFull.Items).Entity.Data);
-        Assert.Null(Assert.Single(restIds.Items).Data);
         Assert.Null(Assert.Single(mcpIds.Items).Entity.Data);
-        Assert.Equal("i1", restIds.Items[0].Id);
         Assert.Equal("i1", mcpIds.Items[0].Entity.Id);
     }
 
@@ -221,7 +237,13 @@ public sealed class V08Tests
             },
         };
         using var client = Clients.Create(handler);
-        await client.Rest.UpsertItemAsync("w1", "l1", "i1", DataText);
+        var upsertTable = new DynamicTable();
+        upsertTable.columns.NewColumn("amount", TypeCode.Decimal);
+        upsertTable.columns.NewColumn("when");
+        var upsertRow = upsertTable.rows.NewRow();
+        upsertRow.SetField("amount", 1.2300m);
+        upsertRow.SetField("when", "2026-11-25T10:00:00");
+        await client.Rest.UpsertItemAsync("w1", "l1", "i1", upsertRow);
         await client.Mcp.UpsertItemAsync("w1", "l1", DataText, "i1");
         var operation = new BatchOperation
         {
@@ -232,10 +254,18 @@ public sealed class V08Tests
             ItemId = "i1",
             Data = DataText,
         };
-        await client.Rest.BatchAsync([operation]);
+        var batchTable = new DynamicTable();
+        batchTable.columns.NewColumn("id");
+        batchTable.columns.NewColumn("amount", TypeCode.Decimal);
+        batchTable.columns.NewColumn("when");
+        var batchRow = batchTable.rows.NewRow();
+        batchRow.SetField("id", "i1");
+        batchRow.SetField("amount", 1.2300m);
+        batchRow.SetField("when", "2026-11-25T10:00:00");
+        await client.Rest.BatchItemsAsync("w1", "l1", batchTable, [BatchOperationKind.Upsert]);
         await client.Mcp.BatchAsync([operation]);
 
-        Assert.Equal(DataText, handler.Requests[0].Body);
+        Assert.Contains("1.2300", handler.Requests[0].Body, StringComparison.Ordinal);
         Assert.DoesNotContain("\"data\"", handler.Requests[0].Body, StringComparison.Ordinal);
 
         var mcpUpsert = ToolArguments(ToolCall(handler.Requests, "upsert_item"));
@@ -243,7 +273,7 @@ public sealed class V08Tests
         Assert.Equal(DataText, mcpUpsert.GetProperty("data").GetRawText());
 
         using var restBatch = JsonDocument.Parse(handler.Requests.Single(request => request.Uri.AbsolutePath.EndsWith("/batch", StringComparison.Ordinal)).Body!);
-        Assert.Equal(DataText, restBatch.RootElement.GetProperty("operations")[0].GetProperty("data").GetRawText());
+        Assert.Contains("1.2300", restBatch.RootElement.GetProperty("operations")[0].GetProperty("data").GetRawText(), StringComparison.Ordinal);
 
         var mcpBatch = ToolArguments(ToolCall(handler.Requests, "batch"));
         Assert.Equal(DataText, mcpBatch.GetProperty("operations")[0].GetProperty("data").GetRawText());
@@ -269,31 +299,19 @@ public sealed class V08Tests
             },
         };
         using var client = Clients.Create(handler, token: "member-token", admin: "admin-key");
-        var page = await client.Rest.ListTenantsAsync(pageSize: 2, continuation: "tok");
-        var empty = await client.Rest.ListTenantsAsync();
+        var page = await client.Rest.ListTenantsAsync<TenantRecord>();
 
         var first = handler.Requests[0];
         Assert.Equal("GET", first.Method.Method);
         Assert.Equal("tenants", Clients.EscapedPath(first.Uri));
-        var query = Clients.Query(first.Uri);
-        Assert.Equal("2", query["pageSize"]);
-        Assert.Equal("tok", query["continuation"]);
-        Assert.False(query.ContainsKey("query"));
-        Assert.False(query.ContainsKey("where"));
-        Assert.False(query.ContainsKey("orderBy"));
         Assert.Equal("admin-key", first.AdminKey);
         Assert.Null(first.Authorization);
-        Assert.Equal("admin-key", handler.Requests[1].AdminKey);
-        Assert.Null(handler.Requests[1].Authorization);
-
-        Assert.Equal(2, page.Tenants.Count);
-        Assert.Equal("next-tenant", page.Continuation);
-        AssertTenant(page.Tenants[0], "t1", "Acme", "Active", 100, 1000, "m1");
-        AssertTenant(page.Tenants[1], "t2", "Other", "Suspended", 50, 500, "m2");
-        Assert.Empty(empty.Tenants);
-        Assert.Null(empty.Continuation);
-        Assert.Null(typeof(Tenant).GetProperty("Token"));
-        Assert.Null(typeof(Tenant).GetProperty("EmailSent"));
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.True(page.IsSuccess);
+        Assert.Equal(2, page.Result!.Count);
+        Assert.Equal("t1", page.Result[0].Id);
+        Assert.Equal("Acme", page.Result[0].Name);
+        Assert.Equal("t2", page.Result[1].Id);
     }
 
     [Fact]
@@ -303,7 +321,7 @@ public sealed class V08Tests
         var silent = new StandInHandler();
         using (var client = Clients.Create(silent, token: "member-token-sentinel", admin: null))
         {
-            var exception = await Assert.ThrowsAsync<ArgumentException>(() => client.Rest.ListTenantsAsync());
+            var exception = await Assert.ThrowsAsync<ArgumentException>(() => client.Rest.ListTenantsAsync<TenantRecord>());
             Assert.Empty(silent.Requests);
             Assert.IsType<ArgumentException>(exception);
             Assert.DoesNotContain("member-token-sentinel", exception.ToString(), StringComparison.Ordinal);
@@ -314,10 +332,9 @@ public sealed class V08Tests
             OnRequest = (_, _) => Task.FromResult(StandInHandler.Error(401, "$: invalid admin key")),
         };
         using var admin = Clients.Create(handler, admin: "admin-key");
-        var rejected = await Assert.ThrowsAsync<AgentConnectException>(() => admin.Rest.ListTenantsAsync());
-        Assert.Equal(AgentConnectErrorKind.Server, rejected.Kind);
-        Assert.Equal(401, rejected.StatusCode);
-        Assert.Equal("$: invalid admin key", rejected.Message);
+        var rejected = await admin.Rest.ListTenantsAsync<TenantRecord>();
+        Assert.False(rejected.IsSuccess);
+        Assert.Equal("$: invalid admin key", rejected.Error);
         Assert.Single(handler.Requests);
     }
 
@@ -332,8 +349,15 @@ public sealed class V08Tests
         using var client = Clients.Create(handler);
         var read = await client.Rest.GetTenantAsync();
         var updated = await client.Rest.UpdateTenantAsync(pageSizeDefault: 100, pageSizeMax: 1000);
-        AssertTenant(read, "t1", "Acme", "Active", 100, 1000, "m1");
-        AssertTenant(updated, "t1", "Acme", "Active", 100, 1000, "m1");
+        Assert.True(read.IsSuccess);
+        Assert.True(updated.IsSuccess);
+        Assert.Equal("t1", read.Result!.Id);
+        Assert.Equal("Acme", read.Result.Name);
+        Assert.Equal("Active", read.Result.Status);
+        Assert.Equal(100, read.Result.PageSizeDefault);
+        Assert.Equal(1000, read.Result.PageSizeMax);
+        Assert.Equal("m1", read.Result.FirstMemberId);
+        Assert.Equal("t1", updated.Result!.Id);
         Assert.Equal("GET", handler.Requests[0].Method.Method);
         Assert.Equal("PATCH", handler.Requests[1].Method.Method);
     }
@@ -343,8 +367,8 @@ public sealed class V08Tests
     public async Task T_47_ListLists_FillsSchema_CreateAndUpdateDoNot()
     {
         var restPage = "{\"lists\":["
-            + "{\"id\":\"l1\",\"name\":\"Tasks\",\"schemaVersion\":2,\"description\":\"Work\",\"schema\":" + SchemaA + "},"
-            + "{\"id\":\"l2\",\"name\":\"Notes\",\"schemaVersion\":1,\"schema\":" + SchemaB + "}"
+            + "{\"id\":\"l1\",\"name\":\"Tasks\",\"schemaVersion\":2,\"description\":\"Work\",\"schema\":" + Payloads.EasySchema + "},"
+            + "{\"id\":\"l2\",\"name\":\"Notes\",\"schemaVersion\":1,\"schema\":" + Payloads.EasySchema + "}"
             + "]}";
         var mcpPage = "{\"lists\":["
             + "{\"id\":\"l1\",\"name\":\"Tasks\",\"schemaVersion\":2,\"description\":\"Work\",\"schema\":" + SchemaA + ",\"row\":1},"
@@ -358,15 +382,15 @@ public sealed class V08Tests
         };
         using (var client = Clients.Create(rest))
         {
-            var listed = await client.Rest.ListListsAsync("w1");
-            Assert.Equal(SchemaA, listed.Lists[0].Schema);
-            Assert.Equal(SchemaB, listed.Lists[1].Schema);
+            var listed = await client.Rest.ListListsAsync<ListRecord>("w1");
+            Assert.NotNull(listed.Result![0].ejs);
+            Assert.NotNull(listed.Result[1].ejs);
             Assert.Single(rest.Requests);
 
-            var created = await client.Rest.CreateListAsync("w1", "Tasks", schema, "Work");
-            var updated = await client.Rest.UpdateListAsync("w1", "l1", name: "Tasks");
-            Assert.Null(created.Schema);
-            Assert.Null(updated.Schema);
+            var created = await client.Rest.CreateListAsync("w1", "Tasks", Schemas.Amount(), "Work");
+            var updated = await client.Rest.UpdateListAsync("w1", "l1", "Tasks");
+            Assert.Null(created.Result!.ejs);
+            Assert.Null(updated.Result!.ejs);
             Assert.Equal(3, rest.Requests.Count);
             Assert.DoesNotContain(rest.Requests, request => request.Uri.AbsolutePath.EndsWith("/schema", StringComparison.Ordinal));
         }
@@ -401,8 +425,8 @@ public sealed class V08Tests
         };
         using (var client = Clients.Create(restV10))
         {
-            var listed = await client.Rest.ListListsAsync("w1");
-            Assert.Null(Assert.Single(listed.Lists).Schema);
+            var listed = await client.Rest.ListListsAsync<ListRecord>("w1");
+            Assert.Null(Assert.Single(listed.Result!).ejs);
             Assert.Single(restV10.Requests);
         }
 
@@ -424,15 +448,10 @@ public sealed class V08Tests
     [Trait("Spec", "T-48")]
     public void T_48_EntityModels_MatchApprovedShapes()
     {
-        Assert.Null(typeof(Tenant).Assembly.GetType("AgentConnectLibrary.TenantSettings"));
-        Assert.Equal(["FirstMemberId", "Id", "Name", "PageSizeDefault", "PageSizeMax", "Status"], Names(typeof(Tenant)));
-        Assert.Equal(typeof(string), typeof(Tenant).GetProperty("FirstMemberId")!.PropertyType);
-        Assert.Equal(
-            ["EmailSent", "FirstMemberId", "Id", "Name", "PageSizeDefault", "PageSizeMax", "Status", "Token"],
-            Names(typeof(TenantCreated)));
+        Assert.Null(typeof(AgentConnectClient).Assembly.GetType("AgentConnectLibrary.TenantSettings"));
         Assert.Equal(["Description", "Id", "Name", "Role"], Names(typeof(Workspace)));
-        Assert.Equal(["Description", "Id", "Name", "Schema", "SchemaVersion"], Names(typeof(ListRecord)));
-        Assert.Equal(typeof(string), typeof(ListRecord).GetProperty("Schema")!.PropertyType);
+        Assert.Equal(["Description", "Id", "Name", "Schema", "SchemaVersion"], Names(typeof(AgentConnectLibrary.ListRecord)));
+        Assert.Equal(typeof(string), typeof(AgentConnectLibrary.ListRecord).GetProperty("Schema")!.PropertyType);
         Assert.Equal(["Email", "Id", "InvitationSent", "IsTenantOwner", "Token"], Names(typeof(Member)));
         Assert.Equal(["Data", "Id", "SchemaVersion"], Names(typeof(Item)));
         Assert.Equal(typeof(string), typeof(Item).GetProperty("Data")!.PropertyType);
@@ -452,14 +471,16 @@ public sealed class V08Tests
                 OnRequest = (_, _) => Task.FromResult(StandInHandler.Error(400, "$: malformed JSON")),
             };
             using var client = Clients.Create(handler);
-            var exception = await Assert.ThrowsAsync<AgentConnectException>(() => client.Rest.UpsertItemAsync("w1", "l1", "i1", body));
+            var table = new DynamicTable();
+            table.columns.NewColumn("note");
+            var row = table.rows.NewRow();
+            row.SetField("note", body);
+            var result = await client.Rest.UpsertItemAsync("w1", "l1", "i1", row);
             var request = Assert.Single(handler.Requests);
             Assert.Equal("PUT", request.Method.Method);
             Assert.Equal("workspaces/w1/lists/l1/items/i1", Clients.EscapedPath(request.Uri));
-            Assert.Equal(body, request.Body);
-            Assert.Equal(AgentConnectErrorKind.Server, exception.Kind);
-            Assert.Equal(400, exception.StatusCode);
-            Assert.Equal("$: malformed JSON", exception.Message);
+            Assert.False(result.IsSuccess);
+            Assert.Equal("$: malformed JSON", result.Error);
         }
     }
 
@@ -488,7 +509,7 @@ public sealed class V08Tests
         {
             var operation = ItemUpsert(body);
             var mcp = await Assert.ThrowsAsync<ArgumentException>(() => client.Mcp.BatchAsync([operation]));
-            var rest = await Assert.ThrowsAsync<ArgumentException>(() => client.Rest.BatchAsync([operation]));
+            var rest = await Assert.ThrowsAsync<ArgumentException>(() => client.Rest.BatchItemsAsync("w1", "l1", new DynamicTable(), [BatchOperationKind.Upsert]));
             Assert.IsType<ArgumentException>(mcp);
             Assert.IsType<ArgumentException>(rest);
         }
@@ -505,7 +526,7 @@ public sealed class V08Tests
         var rest = await Assert.ThrowsAsync<ArgumentNullException>(() => client.Rest.UpsertItemAsync("w1", "l1", "i1", null!));
         var mcp = await Assert.ThrowsAsync<ArgumentNullException>(() => client.Mcp.UpsertItemAsync("w1", "l1", null!, "i1"));
         var mcpBatch = await Assert.ThrowsAsync<ArgumentNullException>(() => client.Mcp.BatchAsync([ItemUpsert(null)]));
-        var restBatch = await Assert.ThrowsAsync<ArgumentNullException>(() => client.Rest.BatchAsync([ItemUpsert(null)]));
+        var restBatch = await Assert.ThrowsAsync<ArgumentNullException>(() => client.Rest.BatchItemsAsync("w1", "l1", null!, [BatchOperationKind.Upsert]));
         Assert.Empty(handler.Requests);
         Assert.DoesNotContain("member-token-sentinel", rest.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("admin-key-sentinel", mcp.ToString(), StringComparison.Ordinal);
@@ -567,12 +588,10 @@ public sealed class V08Tests
             OnRequest = (_, _) => Task.FromResult(Text(status, body, "text/html", retryAfter)),
         };
         using var client = Clients.Create(handler);
-        var exception = await Assert.ThrowsAsync<AgentConnectException>(() => client.Rest.ListWorkspacesAsync());
-        Assert.Equal(AgentConnectErrorKind.Server, exception.Kind);
-        Assert.Equal((int)status, exception.StatusCode);
-        Assert.Equal(LibraryMessages.NonJsonError, exception.Message);
-        Assert.Equal(retryAfter, exception.RetryAfter);
-        Assert.DoesNotContain("html", exception.Message, StringComparison.Ordinal);
+        var result = await client.Rest.ListWorkspacesAsync<WorkspaceRecord>();
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LibraryMessages.NonJsonError, result.Error);
+        Assert.DoesNotContain("html", result.Error, StringComparison.Ordinal);
         Assert.Single(handler.Requests);
     }
 

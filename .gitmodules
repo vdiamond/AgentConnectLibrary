@@ -1,0 +1,6 @@
+[submodule "external/EasyJsonSchema"]
+	path = external/EasyJsonSchema
+	url = https://github.com/vdiamond/EasyJsonSchema.git
+[submodule "external/DynamicTable"]
+	path = external/DynamicTable
+	url = https://github.com/vdiamond/DynamicTable.git

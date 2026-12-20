@@ -31,7 +31,10 @@ public sealed class CatalogTests
     [
         "AddMemberAsync",
         "AddWorkspaceMemberAsync",
-        "BatchAsync",
+        "BatchItemsAsync",
+        "BatchListsAsync",
+        "BatchMembersAsync",
+        "BatchWorkspacesAsync",
         "ChangeWorkspaceRoleAsync",
         "CreateListAsync",
         "CreateTenantAsync",
@@ -131,16 +134,20 @@ public sealed class CatalogTests
     [Trait("Spec", "T-4")]
     public async Task T_4_RestSurface_HasOneMethodPerEndpoint()
     {
-        Assert.Equal(RestMethods, AsyncMethodNames(typeof(AgentConnectRest)));
+        Assert.Equal(RestMethods, AsyncMethodNames(typeof(Services)));
         var handler = new StandInHandler
         {
             OnRequest = (request, _) => Task.FromResult(Payloads.Rest(request)),
         };
         using var client = Clients.Create(handler);
-        var schema = JsonValues.Parse("""{"type":"object"}""");
-        const string Data = """{"name":"Ada"}""";
+        var schema = Schemas.Amount();
+        var table = schema.ToTable();
+        table.columns.NewColumn("id");
+        var row = table.rows.NewRow();
+        row.SetField("id", "i1");
+        row.SetField("amount", 1m);
         await client.Rest.CreateTenantAsync("Acme", "ann@example.com");
-        await client.Rest.ListTenantsAsync();
+        await client.Rest.ListTenantsAsync<TenantRecord>();
         await client.Rest.SendTenantInvitationAsync("t1");
         await client.Rest.SuspendTenantAsync("t1");
         await client.Rest.ResumeTenantAsync("t1");
@@ -153,26 +160,29 @@ public sealed class CatalogTests
         await client.Rest.SetTenantOwnerAsync("ann@example.com", true);
         await client.Rest.RegenerateTokenAsync("ann@example.com");
         await client.Rest.SendTokenAsync("ann@example.com");
-        await client.Rest.ListMembersAsync();
-        await client.Rest.CreateWorkspaceAsync("Ops", "Desk", [new WorkspaceMemberInput { Email = "ann@example.com", Role = WorkspaceRole.WorkspaceWrite }]);
+        await client.Rest.ListMembersAsync<MemberRecord>();
+        await client.Rest.CreateWorkspaceAsync("Ops", "Desk", new Dictionary<string, WorkspaceMemberRecord> { ["ann@example.com"] = new WorkspaceMemberRecord("ann@example.com", WorkspaceRole.WorkspaceWrite) });
         await client.Rest.DeleteWorkspaceAsync("w1");
-        await client.Rest.ListWorkspacesAsync();
-        await client.Rest.UpdateWorkspaceAsync("w1", name: "Ops");
-        await client.Rest.ListWorkspaceMembersAsync("w1");
+        await client.Rest.ListWorkspacesAsync<WorkspaceRecord>();
+        await client.Rest.UpdateWorkspaceAsync("w1", "Ops", "Desk");
+        await client.Rest.ListWorkspaceMembersAsync<WorkspaceMemberRecord>("w1");
         await client.Rest.AddWorkspaceMemberAsync("w1", "ann@example.com", WorkspaceRole.WorkspaceWrite);
         await client.Rest.RemoveWorkspaceMemberAsync("w1", "ann@example.com");
         await client.Rest.ChangeWorkspaceRoleAsync("w1", "ann@example.com", WorkspaceRole.WorkspaceRead);
         await client.Rest.CreateListAsync("w1", "Tasks", schema, "Work");
-        await client.Rest.UpdateListAsync("w1", "l1", name: "Tasks");
+        await client.Rest.UpdateListAsync("w1", "l1", "Tasks");
         await client.Rest.DeleteListAsync("w1", "l1");
-        await client.Rest.ListListsAsync("w1");
+        await client.Rest.ListListsAsync<ListRecord>("w1");
         await client.Rest.UpdateSchemaAsync("w1", "l1", schema);
         await client.Rest.GetSchemaAsync("w1", "l1");
-        await client.Rest.QueryItemsAsync("w1", "l1", "full");
-        await client.Rest.GetItemAsync("w1", "l1", "i1");
-        await client.Rest.UpsertItemAsync("w1", "l1", "i1", Data);
+        await client.Rest.QueryItemsAsync<ItemRecord>("w1", "l1", schema.ToTable());
+        await client.Rest.GetItemAsync("w1", "l1", "i1", schema.ToTable().rows.NewRow());
+        await client.Rest.UpsertItemAsync("w1", "l1", "i1", row);
         await client.Rest.DeleteItemAsync("w1", "l1", "i1");
-        await client.Rest.BatchAsync([new BatchOperation { Op = "get", Type = "item", WorkspaceId = "w1", ListId = "l1", ItemId = "i1" }]);
+        await client.Rest.BatchMembersAsync([new MemberRecord("m1", "ann@example.com", false, false, null)], [BatchOperationKind.Get]);
+        await client.Rest.BatchWorkspacesAsync([new WorkspaceRecord("w1", "Ops", "Desk")], [BatchOperationKind.Get]);
+        await client.Rest.BatchListsAsync([new AgentConnectLibrary.Rest.ListRecord("w1", "l1", "Tasks", "Work", null, 1)], [BatchOperationKind.Get]);
+        await client.Rest.BatchItemsAsync("w1", "l1", table, [BatchOperationKind.Get]);
 
         var actual = handler.Requests.Select(request => request.Method.Method + " " + Clients.EscapedPath(request.Uri)).ToArray();
         Assert.Equal(
@@ -210,6 +220,9 @@ public sealed class CatalogTests
                 "GET workspaces/w1/lists/l1/items/i1",
                 "PUT workspaces/w1/lists/l1/items/i1",
                 "DELETE workspaces/w1/lists/l1/items/i1",
+                "POST batch",
+                "POST batch",
+                "POST batch",
                 "POST batch",
             ],
             actual);

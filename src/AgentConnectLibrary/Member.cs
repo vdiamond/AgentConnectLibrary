@@ -22,7 +22,7 @@ public sealed record Member
 }
 
 /// <summary>One REST page of Members. There is no row number. Tokens are not included.</summary>
-public sealed record MemberPage
+internal sealed record MemberPage
 {
     /// <summary>Gets the Members on this page.</summary>
     public required IReadOnlyList<Member> Members { get; init; }

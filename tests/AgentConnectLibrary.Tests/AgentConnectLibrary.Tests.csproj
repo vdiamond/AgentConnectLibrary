@@ -12,5 +12,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\AgentConnectLibrary\AgentConnectLibrary.csproj" />
+    <ProjectReference Include="..\..\external\DynamicTable\Table\Table\Table.csproj" />
+    <ProjectReference Include="..\..\external\EasyJsonSchema\src\EasyJsonSchema\EasyJsonSchema.csproj" />
   </ItemGroup>
 </Project>

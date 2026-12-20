@@ -23,6 +23,21 @@ internal sealed class AgentConnectTransport
         _handler = handler;
     }
 
+    public void ValidateRest(ClientSnapshot snapshot, bool admin, TimeSpan? timeout)
+    {
+        RequireUrl(snapshot.RestBaseUrl, LibraryMessages.MissingRestUrl);
+        if (admin)
+        {
+            RequireCredential(snapshot.AdminKey, LibraryMessages.MissingAdminKey);
+        }
+        else
+        {
+            RequireCredential(snapshot.MemberToken, LibraryMessages.MissingToken);
+        }
+
+        ResolveTimeout(timeout, snapshot.Timeout);
+    }
+
     public async Task<T> RestAsync<T>(
         ClientSnapshot snapshot,
         bool admin,
@@ -106,7 +121,7 @@ internal sealed class AgentConnectTransport
         ClientInfo = new Implementation
         {
             Name = "AgentConnectLibrary",
-            Version = "0.8.0",
+            Version = "0.10.0",
         },
     };
 

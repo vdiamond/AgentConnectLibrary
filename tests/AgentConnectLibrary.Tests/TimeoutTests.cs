@@ -19,12 +19,11 @@ public sealed class TimeoutTests
         using var client = Clients.Create(handler);
         Assert.Equal(TimeSpan.FromSeconds(30), client.Timeout);
         var watch = Stopwatch.StartNew();
-        var exception = await Assert.ThrowsAsync<AgentConnectException>(() => client.Rest.GetTenantAsync());
+        var result = await client.Rest.GetTenantAsync();
         watch.Stop();
-        Assert.Equal(AgentConnectErrorKind.Timeout, exception.Kind);
-        Assert.Null(exception.StatusCode);
-        Assert.Equal(LibraryMessages.Timeout, exception.Message);
-        Assert.DoesNotContain("$:", exception.Message, StringComparison.Ordinal);
+        Assert.False(result.IsSuccess);
+        Assert.Equal(LibraryMessages.Timeout, result.Error);
+        Assert.DoesNotContain("$:", result.Error, StringComparison.Ordinal);
         Assert.InRange(watch.Elapsed.TotalSeconds, 28, 40);
     }
 
@@ -42,7 +41,7 @@ public sealed class TimeoutTests
         Assert.Equal(TimeSpan.MaxValue, client.Timeout);
         Assert.Empty(handler.Requests);
         var tenant = await client.Rest.GetTenantAsync(timeout: TimeSpan.FromSeconds(5));
-        Assert.Equal("t1", tenant.Id);
+        Assert.Equal("t1", tenant.Result!.Id);
         Assert.Single(handler.Requests);
 
         client.Timeout = TimeSpan.Zero;

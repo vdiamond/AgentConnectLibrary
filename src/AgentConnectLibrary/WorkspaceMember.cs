@@ -11,7 +11,7 @@ public sealed record WorkspaceMember
 }
 
 /// <summary>One REST page of Workspace members. There is no row number.</summary>
-public sealed record WorkspaceMemberPage
+internal sealed record WorkspaceMemberPage
 {
     /// <summary>Gets the members on this page.</summary>
     public required IReadOnlyList<WorkspaceMember> Members { get; init; }

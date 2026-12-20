@@ -26,7 +26,7 @@ public sealed record ListRecord
 }
 
 /// <summary>One REST page of Lists. There is no row number.</summary>
-public sealed record ListPage
+internal sealed record ListPage
 {
     /// <summary>Gets the Lists on this page.</summary>
     public required IReadOnlyList<ListRecord> Lists { get; init; }

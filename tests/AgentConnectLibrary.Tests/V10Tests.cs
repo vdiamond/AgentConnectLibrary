@@ -359,6 +359,42 @@ public sealed class V10Tests
     }
 
     [Fact]
+    public async Task BatchGetAndDelete_OmitNameDescriptionAndSchema()
+    {
+        var handler = new StandInHandler { OnRequest = (request, _) => Task.FromResult(Payloads.Rest(request)) };
+        using var client = Clients.Create(handler);
+        await client.Rest.BatchWorkspacesAsync(
+            [
+                new WorkspaceRecord("", "Ops", "Desk"),
+                new WorkspaceRecord("w1", "Ops", "Desk"),
+                new WorkspaceRecord("w1", "Ops", "Desk"),
+            ],
+            [BatchOperationKind.Upsert, BatchOperationKind.Get, BatchOperationKind.Delete]);
+        await client.Rest.BatchListsAsync(
+            [
+                new AgentConnectLibrary.Rest.ListRecord("w1", "", "Tasks", "Work", null, 1),
+                new AgentConnectLibrary.Rest.ListRecord("w1", "l1", "Tasks", "Work", null, 1),
+                new AgentConnectLibrary.Rest.ListRecord("w1", "l1", "Tasks", "Work", null, 1),
+            ],
+            [BatchOperationKind.Upsert, BatchOperationKind.Get, BatchOperationKind.Delete]);
+
+        using var workspaces = JsonDocument.Parse(handler.Requests[0].Body!);
+        var workspaceOps = workspaces.RootElement.GetProperty("operations");
+        Assert.Equal("Ops", workspaceOps[0].GetProperty("name").GetString());
+        Assert.Equal("Desk", workspaceOps[0].GetProperty("description").GetString());
+        AssertNoNameDescriptionOrSchema(workspaceOps[1]);
+        AssertNoNameDescriptionOrSchema(workspaceOps[2]);
+
+        using var lists = JsonDocument.Parse(handler.Requests[1].Body!);
+        var listOps = lists.RootElement.GetProperty("operations");
+        Assert.Equal("Tasks", listOps[0].GetProperty("name").GetString());
+        Assert.Equal("Work", listOps[0].GetProperty("description").GetString());
+        Assert.False(listOps[0].TryGetProperty("schema", out _));
+        AssertNoNameDescriptionOrSchema(listOps[1]);
+        AssertNoNameDescriptionOrSchema(listOps[2]);
+    }
+
+    [Fact]
     [Trait("Spec", "T-73")]
     public async Task T_73_BatchResults_UseRecordsAndToken()
     {
@@ -646,6 +682,13 @@ public sealed class V10Tests
     }
 
     #region private
+
+    private static void AssertNoNameDescriptionOrSchema(JsonElement operation)
+    {
+        Assert.False(operation.TryGetProperty("name", out _));
+        Assert.False(operation.TryGetProperty("description", out _));
+        Assert.False(operation.TryGetProperty("schema", out _));
+    }
 
     private static void Copy(IRow source, IRow target)
     {

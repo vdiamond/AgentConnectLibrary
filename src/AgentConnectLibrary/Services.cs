@@ -521,8 +521,8 @@ public sealed class Services
                 Op = OpName(operations[index]),
                 Type = "workspace",
                 WorkspaceId = string.IsNullOrEmpty(workspace.Id) ? null : workspace.Id,
-                Name = operations[index] == BatchOperationKind.Upsert ? workspace.Name : default,
-                Description = operations[index] == BatchOperationKind.Upsert ? workspace.Description : default,
+                Name = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, workspace.Name) : Optional<string>.Unspecified,
+                Description = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, workspace.Description) : Optional<string>.Unspecified,
             };
         }, (_, result, _) => MapWorkspaceResult(result));
     }
@@ -547,8 +547,8 @@ public sealed class Services
                 Type = "list",
                 WorkspaceId = list.workspaceId,
                 ListId = string.IsNullOrEmpty(list.Id) ? null : list.Id,
-                Name = operations[index] == BatchOperationKind.Upsert ? list.Name : default,
-                Description = operations[index] == BatchOperationKind.Upsert ? list.Description : default,
+                Name = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, list.Name) : Optional<string>.Unspecified,
+                Description = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, list.Description) : Optional<string>.Unspecified,
                 Schema = schema,
             };
         }, (_, result, index) => MapListResult(lists[index].workspaceId, result));

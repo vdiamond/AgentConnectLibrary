@@ -1,7 +1,7 @@
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// The 34 Approved AgentConnect v11 REST endpoints. Each method calls only the REST API.
+/// The Approved AgentConnect v13 REST endpoints. Each method calls only the REST API.
 /// The server enforces roles, validation, and paging. This surface does not.
 /// A path parameter of <c>.</c>, <c>..</c>, or empty throws <see cref="ArgumentException"/> and sends nothing, because those values cannot stay one URL segment.
 /// </summary>
@@ -15,16 +15,20 @@ internal sealed class AgentConnectRest
     /// <summary>Calls <c>POST /tenants</c> with the platform admin key.</summary>
     /// <param name="name">The Tenant name.</param>
     /// <param name="email">The first Member's email.</param>
+    /// <param name="id">The Tenant id. Null omits it, and the server generates the id.</param>
+    /// <param name="description">The description. Null omits it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The Tenant, including the first Member's token once.</returns>
-    public Task<TenantCreated> CreateTenantAsync(string name, string email, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    public Task<TenantCreated> CreateTenantAsync(string name, string email, string? id = null, string? description = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(email);
         var body = JsonWire.Object(writer =>
         {
+            writer.StringIfSet("id", id);
             writer.String("name", name);
+            writer.StringIfSet("description", description);
             writer.String("email", email);
         });
         return SendAsync<TenantCreated>(true, HttpMethod.Post, ["tenants"], body, null, timeout, cancellationToken);
@@ -95,18 +99,20 @@ internal sealed class AgentConnectRest
         return SendAsync<Tenant>(false, HttpMethod.Get, ["tenant"], null, null, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>PATCH /tenant</c>. A null page size is omitted, which leaves the stored value.</summary>
+    /// <summary>Calls <c>PATCH /tenant</c>. A null page size is omitted, which leaves the stored value. A description that is not set is omitted. A set null description clears it.</summary>
     /// <param name="pageSizeDefault">The default page size. Null omits it.</param>
     /// <param name="pageSizeMax">The maximum page size. Null omits it.</param>
+    /// <param name="description">The description, when the caller sets it. A set null clears it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The Tenant after the change.</returns>
-    public Task<Tenant> UpdateTenantAsync(int? pageSizeDefault = null, int? pageSizeMax = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    public Task<Tenant> UpdateTenantAsync(int? pageSizeDefault = null, int? pageSizeMax = null, Optional<string> description = default, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         var body = JsonWire.Object(writer =>
         {
             writer.NumberIfSet("pageSizeDefault", pageSizeDefault);
             writer.NumberIfSet("pageSizeMax", pageSizeMax);
+            writer.Optional("description", description);
         });
         return SendAsync<Tenant>(false, HttpMethod.Patch, ["tenant"], body, null, timeout, cancellationToken);
     }
@@ -204,6 +210,7 @@ internal sealed class AgentConnectRest
     /// <param name="name">The name.</param>
     /// <param name="description">The description. Null omits it.</param>
     /// <param name="members">The initial role assignments. Null omits them.</param>
+    /// <param name="id">The Workspace id. Null omits it, and the server generates the id.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The Workspace and its initial assignments.</returns>
@@ -211,12 +218,14 @@ internal sealed class AgentConnectRest
         string name,
         string? description = null,
         IReadOnlyList<WorkspaceMemberInput>? members = null,
+        string? id = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
         var body = JsonWire.Object(writer =>
         {
+            writer.StringIfSet("id", id);
             writer.String("name", name);
             writer.StringIfSet("description", description);
             writer.Members(members);
@@ -353,6 +362,7 @@ internal sealed class AgentConnectRest
     /// <param name="name">The List name.</param>
     /// <param name="schema">The EasyJsonSchema document.</param>
     /// <param name="description">The description. Null omits it.</param>
+    /// <param name="listId">The List id. Null omits it, and the server generates the id.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new List.</returns>
@@ -361,6 +371,7 @@ internal sealed class AgentConnectRest
         string name,
         System.Text.Json.JsonElement schema,
         string? description = null,
+        string? listId = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
@@ -369,6 +380,7 @@ internal sealed class AgentConnectRest
         var schemaJson = JsonWire.Raw(schema);
         var body = JsonWire.Object(writer =>
         {
+            writer.StringIfSet("id", listId);
             writer.String("name", name);
             writer.StringIfSet("description", description);
             writer.RawIfSet("schema", schemaJson);
@@ -376,11 +388,12 @@ internal sealed class AgentConnectRest
         return SendAsync<ListRecord>(false, HttpMethod.Post, ["workspaces", id, "lists"], body, null, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>PATCH /workspaces/{id}/lists/{listId}</c>. A description that is not set is omitted. A null description clears it.</summary>
+    /// <summary>Calls <c>PATCH /workspaces/{id}/lists/{listId}</c>. A description that is not set is omitted. A null description clears it. A schema is nested as raw JSON when supplied.</summary>
     /// <param name="id">The Workspace id.</param>
     /// <param name="listId">The List id.</param>
     /// <param name="name">The name, when the caller sets it.</param>
     /// <param name="description">The description, when the caller sets it. Null clears it.</param>
+    /// <param name="schema">The EasyJsonSchema document. Null omits it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The updated List.</returns>
@@ -389,15 +402,18 @@ internal sealed class AgentConnectRest
         string listId,
         Optional<string> name = default,
         Optional<string> description = default,
+        System.Text.Json.JsonElement? schema = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(listId);
+        var schemaJson = JsonWire.Raw(schema);
         var body = JsonWire.Object(writer =>
         {
             writer.Optional("name", name);
             writer.Optional("description", description);
+            writer.RawIfSet("schema", schemaJson);
         });
         return SendAsync<ListRecord>(false, HttpMethod.Patch, ["workspaces", id, "lists", listId], body, null, timeout, cancellationToken);
     }
@@ -438,31 +454,17 @@ internal sealed class AgentConnectRest
         return SendAsync<ListPage>(false, HttpMethod.Get, ["workspaces", id, "lists"], null, query, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>PUT /workspaces/{id}/lists/{listId}/schema</c>. The body is the schema JSON itself.</summary>
-    /// <param name="id">The Workspace id.</param>
-    /// <param name="listId">The List id.</param>
-    /// <param name="schema">The EasyJsonSchema document.</param>
-    /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The schema and its new version.</returns>
-    public Task<SchemaResult> UpdateSchemaAsync(string id, string listId, System.Text.Json.JsonElement schema, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentNullException.ThrowIfNull(listId);
-        return SendAsync<SchemaResult>(false, HttpMethod.Put, ["workspaces", id, "lists", listId, "schema"], JsonWire.Raw(schema), null, timeout, cancellationToken);
-    }
-
-    /// <summary>Calls <c>GET /workspaces/{id}/lists/{listId}/schema</c>.</summary>
+    /// <summary>Calls <c>GET /workspaces/{id}/lists/{listId}</c>.</summary>
     /// <param name="id">The Workspace id.</param>
     /// <param name="listId">The List id.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The schema and version.</returns>
-    public Task<SchemaResult> GetSchemaAsync(string id, string listId, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <returns>The List, including its current schema.</returns>
+    public Task<ListRecord> GetListAsync(string id, string listId, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(listId);
-        return SendAsync<SchemaResult>(false, HttpMethod.Get, ["workspaces", id, "lists", listId, "schema"], null, null, timeout, cancellationToken);
+        return SendAsync<ListRecord>(false, HttpMethod.Get, ["workspaces", id, "lists", listId], null, null, timeout, cancellationToken);
     }
 
     /// <summary>

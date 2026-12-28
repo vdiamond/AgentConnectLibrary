@@ -78,7 +78,7 @@ public sealed class AgentConnectClient : IDisposable
         Rest = new Services(this);
     }
 
-    /// <summary>Gets the MCP surface. It has one method for each Approved AgentConnect v11 tool.</summary>
+    /// <summary>Gets the MCP surface. It has one method for each Approved AgentConnect v13 tool.</summary>
     public AgentConnectMcp Mcp { get; }
 
     /// <summary>Gets the REST surface. It is the Services interface.</summary>

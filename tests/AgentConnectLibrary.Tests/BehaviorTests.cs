@@ -137,18 +137,57 @@ public sealed class BehaviorTests
 
     [Fact]
     [Trait("Spec", "T-12")]
-    public async Task T_12_UpdateSchema_BodyIsTheSchemaItself()
+    public async Task T_12_ListSchema_IsNestedCompactSerializeOutput()
     {
         var handler = new StandInHandler
         {
-            OnRequest = (request, _) => Task.FromResult(Payloads.Rest(request)),
+            OnRequest = (request, _) => Task.FromResult(
+                request.Uri.AbsolutePath.Contains("/mcp", StringComparison.Ordinal)
+                    ? Payloads.Mcp(request.Body)
+                    : Payloads.Rest(request)),
         };
         using var client = Clients.Create(handler);
         var schema = Schemas.Amount();
-        await client.Rest.UpdateSchemaAsync("w1", "l1", schema);
-        var request = Assert.Single(handler.Requests);
-        Assert.Contains("\"properties\"", request.Body, StringComparison.Ordinal);
-        Assert.DoesNotContain("\"schema\"", request.Body, StringComparison.Ordinal);
+        var compact = Schemas.Compact(schema);
+        var mcpSchema = JsonValues.Parse(compact);
+        await client.Rest.CreateListAsync("w1", "Tasks", schema, "Work");
+        await client.Rest.UpdateListAsync("w1", "l1", "Tasks", ejs: schema);
+        await client.Rest.UpdateListAsync("w1", "l1", "Tasks");
+        await client.Mcp.CreateListAsync("w1", "Tasks", mcpSchema);
+        await client.Mcp.UpdateListAsync("w1", "l1", name: "Tasks", schema: mcpSchema);
+        await client.Mcp.UpdateListAsync("w1", "l1", name: "Tasks");
+
+        using var created = JsonDocument.Parse(handler.Requests[0].Body!);
+        Assert.Equal(JsonValueKind.Object, created.RootElement.GetProperty("schema").ValueKind);
+        Assert.Equal(compact, created.RootElement.GetProperty("schema").GetRawText());
+
+        using var updated = JsonDocument.Parse(handler.Requests[1].Body!);
+        Assert.Equal(compact, updated.RootElement.GetProperty("schema").GetRawText());
+
+        using var without = JsonDocument.Parse(handler.Requests[2].Body!);
+        Assert.False(without.RootElement.TryGetProperty("schema", out _));
+
+        var toolCalls = handler.Requests.Where(request => request.Body?.Contains("\"tools/call\"", StringComparison.Ordinal) == true).ToArray();
+        var mcpCreate = ToolArguments(toolCalls[0].Body!);
+        Assert.Equal(JsonValueKind.Object, mcpCreate.GetProperty("schema").ValueKind);
+        var mcpUpdate = ToolArguments(toolCalls[1].Body!);
+        Assert.Equal(JsonValueKind.Object, mcpUpdate.GetProperty("schema").ValueKind);
+        var mcpWithout = ToolArguments(toolCalls[2].Body!);
+        Assert.False(mcpWithout.TryGetProperty("schema", out _));
+
+        var invalid = Schemas.Invalid();
+        var service = new EasyJsonSchemaService();
+        Assert.False(service.SerializeEasyJsonSchema(invalid, out var error, writeIndented: false));
+        var before = handler.Requests.Count;
+        var createFailed = await client.Rest.CreateListAsync("w1", "Tasks", invalid);
+        var updateFailed = await client.Rest.UpdateListAsync("w1", "l1", "Tasks", ejs: invalid);
+        Assert.False(createFailed.IsSuccess);
+        Assert.Null(createFailed.Result);
+        Assert.Equal(error, createFailed.Error);
+        Assert.False(updateFailed.IsSuccess);
+        Assert.Null(updateFailed.Result);
+        Assert.Equal(error, updateFailed.Error);
+        Assert.Equal(before, handler.Requests.Count);
     }
 
     [Fact]
@@ -516,9 +555,9 @@ public sealed class BehaviorTests
         {
             OnRequest = (request, _) =>
             {
-                if (request.Uri.AbsolutePath.EndsWith("/schema", StringComparison.Ordinal))
+                if (request.Uri.AbsolutePath.EndsWith("/lists", StringComparison.Ordinal) && request.Method == HttpMethod.Post)
                 {
-                    return Task.FromResult(StandInHandler.Json("{\"schema\":" + Payloads.EasySchema + ",\"schemaVersion\":2}"));
+                    return Task.FromResult(StandInHandler.Json(Payloads.List));
                 }
 
                 if (request.Uri.AbsolutePath.EndsWith("/batch", StringComparison.Ordinal))
@@ -532,9 +571,10 @@ public sealed class BehaviorTests
             },
         };
         using var client = Clients.Create(handler);
-        var schema = await client.Rest.UpdateSchemaAsync("w1", "l1", Schemas.Amount());
+        var schema = await client.Rest.CreateListAsync("w1", "Tasks", Schemas.Amount());
         Assert.True(schema.IsSuccess);
         Assert.Contains("Decimal", handler.Requests[0].Body, StringComparison.Ordinal);
+        Assert.Equal(Schemas.Compact(Schemas.Amount()), JsonDocument.Parse(handler.Requests[0].Body!).RootElement.GetProperty("schema").GetRawText());
 
         var table = new DynamicTable();
         table.columns.NewColumn("amount", TypeCode.Decimal);

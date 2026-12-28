@@ -2,13 +2,11 @@ namespace AgentConnectLibrary;
 
 /// <summary>
 /// A Member. <see cref="Token"/> is set only when AgentConnect returns the plaintext token.
+/// A Member is identified by <see cref="Email"/>.
 /// </summary>
 public sealed record Member
 {
-    /// <summary>Gets the Member id.</summary>
-    public required string Id { get; init; }
-
-    /// <summary>Gets the email.</summary>
+    /// <summary>Gets the email, trimmed and in lower case as AgentConnect returns it.</summary>
     public required string Email { get; init; }
 
     /// <summary>Gets whether the Member is a TenantOwner.</summary>

@@ -40,10 +40,8 @@ public sealed class PathSegmentTests
             await RejectAsync("DeleteListAsync id", client => client.Rest.DeleteListAsync(bad, "l1"));
             await RejectAsync("DeleteListAsync listId", client => client.Rest.DeleteListAsync("w1", bad));
             await RejectAsync("ListListsAsync", client => client.Rest.ListListsAsync<ListRecord>(bad));
-            await RejectAsync("UpdateSchemaAsync id", client => client.Rest.UpdateSchemaAsync(bad, "l1", schema));
-            await RejectAsync("UpdateSchemaAsync listId", client => client.Rest.UpdateSchemaAsync("w1", bad, schema));
-            await RejectAsync("GetSchemaAsync id", client => client.Rest.GetSchemaAsync(bad, "l1"));
-            await RejectAsync("GetSchemaAsync listId", client => client.Rest.GetSchemaAsync("w1", bad));
+            await RejectAsync("GetListAsync id", client => client.Rest.GetListAsync(bad, "l1"));
+            await RejectAsync("GetListAsync listId", client => client.Rest.GetListAsync("w1", bad));
             await RejectAsync("QueryItemsAsync id", client => client.Rest.QueryItemsAsync<ItemRecord>(bad, "l1", table));
             await RejectAsync("QueryItemsAsync listId", client => client.Rest.QueryItemsAsync<ItemRecord>("w1", bad, table));
             await RejectAsync("GetItemAsync id", client => client.Rest.GetItemAsync(bad, "l1", "i1", row));

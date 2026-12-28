@@ -17,6 +17,13 @@ internal static class SchemaJson
         return JsonSerializer.Serialize(schema, Options);
     }
 
+    public static bool TrySerialize(EasyJsonSchemaService service, EasyJsonSchema.EasyJsonSchema schema, out string errorOrSchema)
+    {
+        ArgumentNullException.ThrowIfNull(service);
+        ArgumentNullException.ThrowIfNull(schema);
+        return service.SerializeEasyJsonSchema(schema, out errorOrSchema, writeIndented: false);
+    }
+
     public static EasyJsonSchema.EasyJsonSchema? Read(string? json, EasyJsonSchemaService service)
     {
         if (string.IsNullOrWhiteSpace(json))

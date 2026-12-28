@@ -236,16 +236,21 @@ internal static class JsonWire
         };
     }
 
+    public static void RequirePathSegment(string segment)
+    {
+        if (segment.Length == 0 || segment == "." || segment == "..")
+        {
+            throw new ArgumentException(LibraryMessages.BadPathSegment);
+        }
+    }
+
     public static Uri BuildUri(string baseUrl, IReadOnlyList<string> segments, IReadOnlyList<KeyValuePair<string, string>>? query)
     {
         // "." and ".." are removed by System.Uri, and an empty segment collapses into the parent path.
         // Either one would send this call to a different AgentConnect route.
         foreach (var segment in segments)
         {
-            if (segment.Length == 0 || segment == "." || segment == "..")
-            {
-                throw new ArgumentException(LibraryMessages.BadPathSegment);
-            }
+            RequirePathSegment(segment);
         }
 
         var builder = new StringBuilder();
@@ -738,6 +743,11 @@ internal sealed class JsonObject
         }
 
         _writer.WriteString(name, value);
+    }
+
+    public void Null(string name)
+    {
+        _writer.WriteNull(name);
     }
 
     public void NumberIfSet(string name, int? value)

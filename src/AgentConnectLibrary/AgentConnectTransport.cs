@@ -121,7 +121,7 @@ internal sealed class AgentConnectTransport
         ClientInfo = new Implementation
         {
             Name = "AgentConnectLibrary",
-            Version = "0.10.0",
+            Version = "0.12.0",
         },
     };
 

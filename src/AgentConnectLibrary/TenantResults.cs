@@ -9,6 +9,9 @@ internal sealed record TenantCreated
     /// <summary>Gets the name.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Gets the description, when the response includes it.</summary>
+    public string? Description { get; init; }
+
     /// <summary>Gets the status, <c>Active</c> or <c>Suspended</c>.</summary>
     public required string Status { get; init; }
 
@@ -18,7 +21,7 @@ internal sealed record TenantCreated
     /// <summary>Gets the maximum page size.</summary>
     public required int PageSizeMax { get; init; }
 
-    /// <summary>Gets the first Member's id.</summary>
+    /// <summary>Gets the first Member's trimmed, lower-case email.</summary>
     public required string FirstMemberId { get; init; }
 
     /// <summary>Gets the first Member's plaintext token. It is returned once.</summary>
@@ -40,6 +43,9 @@ internal sealed record Tenant
     /// <summary>Gets the name.</summary>
     public required string Name { get; init; }
 
+    /// <summary>Gets the description, when the response includes it.</summary>
+    public string? Description { get; init; }
+
     /// <summary>Gets the status, <c>Active</c> or <c>Suspended</c>.</summary>
     public required string Status { get; init; }
 
@@ -49,7 +55,7 @@ internal sealed record Tenant
     /// <summary>Gets the maximum page size.</summary>
     public required int PageSizeMax { get; init; }
 
-    /// <summary>Gets the first Member's id.</summary>
+    /// <summary>Gets the first Member's trimmed, lower-case email.</summary>
     public required string FirstMemberId { get; init; }
 }
 

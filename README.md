@@ -1,15 +1,27 @@
 # AgentConnectLibrary
 
-A .NET 10 class library that calls [AgentConnect](https://github.com/vdiamond/AgentConnect) Approved v11. It is a DLL. It is not a NuGet package.
+A .NET 10 class library that calls [AgentConnect](https://github.com/vdiamond/AgentConnect) Approved v13. It is a DLL. It is not a NuGet package.
 
 Guidance for Cursor agents is in [AGENTS.md](AGENTS.md).
 
 The library has two surfaces on one client:
 
-- `Mcp` has one async method for each of the 19 MCP tools.
+- `Mcp` has one async method for each of the 18 MCP tools.
 - `Rest` is the `Services` interface. Each method returns `ServiceResult<T>`. List methods read every page.
 
 You pass the MCP URL, the REST base URL, a Member token, and an optional platform admin key once. Each call is asynchronous and uses a 30 second timeout unless you change it. AgentConnect still enforces its own rules. This library does not.
+
+## Breaking changes in v0.12
+
+v0.12 breaks callers compiled against v0.10.
+
+- MCP `Member` and REST `MemberRecord` no longer have `Id`. A Member is identified by `Email`.
+- `GetSchemaAsync` and `UpdateSchemaAsync` are removed from both surfaces. Use `GetListAsync`, and pass an optional schema to `UpdateListAsync`.
+- `TenantRecord` gains `Description`.
+- `CreateTenantAsync`, `CreateWorkspaceAsync`, and REST and MCP `CreateListAsync` take an optional `id`.
+- REST `UpdateListAsync` takes an optional `ejs`. MCP `UpdateListAsync` takes an optional `schema`.
+- `UpdateTenantAsync` takes `description` and `clearDescription`.
+- REST List create, update, and batch upsert serialize `EasyJsonSchema` with EasyJsonSchema v24 `SerializeEasyJsonSchema`.
 
 ## Breaking changes in v0.10
 
@@ -45,13 +57,13 @@ dotnet build
 dotnet test
 ```
 
-Tests talk to stubbed HTTP and MCP endpoints. They do not need a live AgentConnect server.
+Tests talk to stubbed HTTP and MCP endpoints. They do not need a live AgentConnect server. The suite has 96 tests.
 
 The library project is `src/AgentConnectLibrary`. Its output is `AgentConnectLibrary.dll`.
 
 Dependencies, pinned as git submodules:
 
-- EasyJsonSchema `84f47e3d` at `external/EasyJsonSchema` (MIT)
+- EasyJsonSchema `602b1a3b` at `external/EasyJsonSchema` (MIT, v24)
 - DynamicTable `66f9a6de` at `external/DynamicTable` (GPL-3.0). The library references `Table/Table/Table.csproj` only.
 
 ## Use the library

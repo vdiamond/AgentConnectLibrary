@@ -12,7 +12,7 @@ public sealed class CatalogTests
         "DeleteItemAsync",
         "DeleteListAsync",
         "GetItemAsync",
-        "GetSchemaAsync",
+        "GetListAsync",
         "InviteMemberAsync",
         "ListListsAsync",
         "ListWorkspaceMembersAsync",
@@ -22,7 +22,6 @@ public sealed class CatalogTests
         "RevokeWorkspaceAccessAsync",
         "SetTenantOwnerAsync",
         "UpdateListAsync",
-        "UpdateSchemaAsync",
         "UpdateWorkspaceAsync",
         "UpsertItemAsync",
     ];
@@ -45,7 +44,7 @@ public sealed class CatalogTests
         "DeleteTenantAsync",
         "DeleteWorkspaceAsync",
         "GetItemAsync",
-        "GetSchemaAsync",
+        "GetListAsync",
         "GetTenantAsync",
         "ListListsAsync",
         "ListMembersAsync",
@@ -62,7 +61,6 @@ public sealed class CatalogTests
         "SetTenantOwnerAsync",
         "SuspendTenantAsync",
         "UpdateListAsync",
-        "UpdateSchemaAsync",
         "UpdateTenantAsync",
         "UpdateWorkspaceAsync",
         "UpsertItemAsync",
@@ -83,11 +81,10 @@ public sealed class CatalogTests
         await client.Mcp.ListWorkspacesAsync();
         await client.Mcp.UpdateWorkspaceAsync("w1", name: "Ops");
         await client.Mcp.ListListsAsync("w1");
+        await client.Mcp.GetListAsync("w1", "l1");
         await client.Mcp.CreateListAsync("w1", "Tasks", schema);
         await client.Mcp.UpdateListAsync("w1", "l1", name: "Tasks");
         await client.Mcp.DeleteListAsync("w1", "l1");
-        await client.Mcp.GetSchemaAsync("w1", "l1");
-        await client.Mcp.UpdateSchemaAsync("w1", "l1", schema);
         await client.Mcp.QueryItemsAsync("w1", "l1", "full");
         await client.Mcp.GetItemAsync("w1", "l1", "i1");
         await client.Mcp.UpsertItemAsync("w1", "l1", Data, "i1");
@@ -105,11 +102,10 @@ public sealed class CatalogTests
                 "list_workspaces",
                 "update_workspace",
                 "list_lists",
+                "get_list",
                 "create_list",
                 "update_list",
                 "delete_list",
-                "get_schema",
-                "update_schema",
                 "query_items",
                 "get_item",
                 "upsert_item",
@@ -173,13 +169,12 @@ public sealed class CatalogTests
         await client.Rest.UpdateListAsync("w1", "l1", "Tasks");
         await client.Rest.DeleteListAsync("w1", "l1");
         await client.Rest.ListListsAsync<ListRecord>("w1");
-        await client.Rest.UpdateSchemaAsync("w1", "l1", schema);
-        await client.Rest.GetSchemaAsync("w1", "l1");
+        await client.Rest.GetListAsync("w1", "l1");
         await client.Rest.QueryItemsAsync<ItemRecord>("w1", "l1", schema.ToTable());
         await client.Rest.GetItemAsync("w1", "l1", "i1", schema.ToTable().rows.NewRow());
         await client.Rest.UpsertItemAsync("w1", "l1", "i1", row);
         await client.Rest.DeleteItemAsync("w1", "l1", "i1");
-        await client.Rest.BatchMembersAsync([new MemberRecord("m1", "ann@example.com", false, false, null)], [BatchOperationKind.Get]);
+        await client.Rest.BatchMembersAsync([new MemberRecord("ann@example.com", false, false, null)], [BatchOperationKind.Get]);
         await client.Rest.BatchWorkspacesAsync([new WorkspaceRecord("w1", "Ops", "Desk")], [BatchOperationKind.Get]);
         await client.Rest.BatchListsAsync([new AgentConnectLibrary.Rest.ListRecord("w1", "l1", "Tasks", "Work", null, 1)], [BatchOperationKind.Get]);
         await client.Rest.BatchItemsAsync("w1", "l1", table, [BatchOperationKind.Get]);
@@ -214,8 +209,7 @@ public sealed class CatalogTests
                 "PATCH workspaces/w1/lists/l1",
                 "DELETE workspaces/w1/lists/l1",
                 "GET workspaces/w1/lists",
-                "PUT workspaces/w1/lists/l1/schema",
-                "GET workspaces/w1/lists/l1/schema",
+                "GET workspaces/w1/lists/l1",
                 "GET workspaces/w1/lists/l1/items",
                 "GET workspaces/w1/lists/l1/items/i1",
                 "PUT workspaces/w1/lists/l1/items/i1",

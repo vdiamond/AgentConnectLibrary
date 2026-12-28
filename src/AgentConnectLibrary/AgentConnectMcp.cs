@@ -1,7 +1,7 @@
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// The 19 Approved AgentConnect v11 MCP tools. Each method calls only the MCP server.
+/// The 18 Approved AgentConnect v13 MCP tools. Each method calls only the MCP server.
 /// The server enforces roles, validation, and paging. This surface does not.
 /// </summary>
 public sealed class AgentConnectMcp
@@ -85,11 +85,38 @@ public sealed class AgentConnectMcp
         return CallAsync("list_lists", arguments, JsonWire.ReadMcpLists, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>create_list</c>. The schema is sent as raw JSON.</summary>
+    /// <summary>Calls <c>get_list</c>.</summary>
+    /// <param name="workspaceId">The Workspace id.</param>
+    /// <param name="listId">The List id.</param>
+    /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>The List, with <see cref="ListRecord.Schema"/> holding the current schema JSON text.</returns>
+    public Task<ListRecord> GetListAsync(
+        string workspaceId,
+        string listId,
+        TimeSpan? timeout = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(workspaceId);
+        ArgumentNullException.ThrowIfNull(listId);
+        return CallAsync(
+            "get_list",
+            new Dictionary<string, object?>
+            {
+                ["workspaceId"] = workspaceId,
+                ["listId"] = listId,
+            },
+            JsonWire.Read<ListRecord>,
+            timeout,
+            cancellationToken);
+    }
+
+    /// <summary>Calls <c>create_list</c>. The schema is sent as raw JSON. An optional id is left out when the caller does not supply it.</summary>
     /// <param name="workspaceId">The Workspace id.</param>
     /// <param name="name">The List name.</param>
     /// <param name="schema">The EasyJsonSchema document.</param>
     /// <param name="description">The description. Null omits it.</param>
+    /// <param name="id">The List id. Null omits it, and the server generates the id.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The new List.</returns>
@@ -98,6 +125,7 @@ public sealed class AgentConnectMcp
         string name,
         System.Text.Json.JsonElement schema,
         string? description = null,
+        string? id = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
@@ -108,6 +136,11 @@ public sealed class AgentConnectMcp
             ["workspaceId"] = workspaceId,
             ["name"] = name,
         };
+        if (id is not null)
+        {
+            arguments["id"] = id;
+        }
+
         JsonWire.AddRaw(arguments, "schema", JsonWire.Raw(schema));
         if (description is not null)
         {
@@ -117,11 +150,12 @@ public sealed class AgentConnectMcp
         return CallAsync("create_list", arguments, JsonWire.Read<ListRecord>, timeout, cancellationToken);
     }
 
-    /// <summary>Calls <c>update_list</c>. A description that is not set is omitted. A null description clears it.</summary>
+    /// <summary>Calls <c>update_list</c>. A description that is not set is omitted. A null description clears it. A schema is sent as raw JSON when supplied.</summary>
     /// <param name="workspaceId">The Workspace id.</param>
     /// <param name="listId">The List id.</param>
     /// <param name="name">The name, when the caller sets it.</param>
     /// <param name="description">The description, when the caller sets it. Null clears it.</param>
+    /// <param name="schema">The EasyJsonSchema document. Null omits it.</param>
     /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
     /// <returns>The updated List.</returns>
@@ -130,6 +164,7 @@ public sealed class AgentConnectMcp
         string listId,
         Optional<string> name = default,
         Optional<string> description = default,
+        System.Text.Json.JsonElement? schema = null,
         TimeSpan? timeout = null,
         CancellationToken cancellationToken = default)
     {
@@ -142,6 +177,7 @@ public sealed class AgentConnectMcp
         };
         JsonWire.AddOptional(arguments, "name", name);
         JsonWire.AddOptional(arguments, "description", description);
+        JsonWire.AddRaw(arguments, "schema", JsonWire.Raw(schema));
         return CallAsync("update_list", arguments, JsonWire.Read<ListRecord>, timeout, cancellationToken);
     }
 
@@ -169,57 +205,6 @@ public sealed class AgentConnectMcp
             JsonWire.Read<DeletedResult>,
             timeout,
             cancellationToken);
-    }
-
-    /// <summary>Calls <c>get_schema</c>.</summary>
-    /// <param name="workspaceId">The Workspace id.</param>
-    /// <param name="listId">The List id.</param>
-    /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The schema document and version.</returns>
-    public Task<SchemaResult> GetSchemaAsync(
-        string workspaceId,
-        string listId,
-        TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        ArgumentNullException.ThrowIfNull(listId);
-        return CallAsync(
-            "get_schema",
-            new Dictionary<string, object?>
-            {
-                ["workspaceId"] = workspaceId,
-                ["listId"] = listId,
-            },
-            JsonWire.Read<SchemaResult>,
-            timeout,
-            cancellationToken);
-    }
-
-    /// <summary>Calls <c>update_schema</c>. The schema is sent as raw JSON.</summary>
-    /// <param name="workspaceId">The Workspace id.</param>
-    /// <param name="listId">The List id.</param>
-    /// <param name="schema">The new EasyJsonSchema document.</param>
-    /// <param name="timeout">The timeout for this call. Null uses the client timeout.</param>
-    /// <param name="cancellationToken">Cancels the call.</param>
-    /// <returns>The schema and its new version.</returns>
-    public Task<SchemaResult> UpdateSchemaAsync(
-        string workspaceId,
-        string listId,
-        System.Text.Json.JsonElement schema,
-        TimeSpan? timeout = null,
-        CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        ArgumentNullException.ThrowIfNull(listId);
-        var arguments = new Dictionary<string, object?>
-        {
-            ["workspaceId"] = workspaceId,
-            ["listId"] = listId,
-        };
-        JsonWire.AddRaw(arguments, "schema", JsonWire.Raw(schema));
-        return CallAsync("update_schema", arguments, JsonWire.Read<SchemaResult>, timeout, cancellationToken);
     }
 
     /// <summary>

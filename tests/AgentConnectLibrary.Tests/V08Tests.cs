@@ -285,8 +285,8 @@ public sealed class V08Tests
     {
         const string Page = """
             {"tenants":[
-              {"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1"},
-              {"id":"t2","name":"Other","status":"Suspended","pageSizeDefault":50,"pageSizeMax":500,"firstMemberId":"m2"}
+              {"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"ann@example.com"},
+              {"id":"t2","name":"Other","status":"Suspended","pageSizeDefault":50,"pageSizeMax":500,"firstMemberId":"bob@example.com"}
             ],"continuation":"next-tenant"}
             """;
         var calls = 0;
@@ -356,7 +356,8 @@ public sealed class V08Tests
         Assert.Equal("Active", read.Result.Status);
         Assert.Equal(100, read.Result.PageSizeDefault);
         Assert.Equal(1000, read.Result.PageSizeMax);
-        Assert.Equal("m1", read.Result.FirstMemberId);
+        Assert.Equal("ann@example.com", read.Result.FirstMemberId);
+        Assert.Equal("Main", read.Result.Description);
         Assert.Equal("t1", updated.Result!.Id);
         Assert.Equal("GET", handler.Requests[0].Method.Method);
         Assert.Equal("PATCH", handler.Requests[1].Method.Method);
@@ -378,7 +379,9 @@ public sealed class V08Tests
         var rest = new StandInHandler
         {
             OnRequest = (request, _) => Task.FromResult(StandInHandler.Json(
-                request.Method == HttpMethod.Get ? restPage : Payloads.List)),
+                request.Method == HttpMethod.Get && request.Uri.AbsolutePath.EndsWith("/lists", StringComparison.Ordinal) ? restPage
+                : request.Method == HttpMethod.Get ? Payloads.ListWithSchema
+                : Payloads.List)),
         };
         using (var client = Clients.Create(rest))
         {
@@ -387,12 +390,14 @@ public sealed class V08Tests
             Assert.NotNull(listed.Result[1].ejs);
             Assert.Single(rest.Requests);
 
+            var got = await client.Rest.GetListAsync("w1", "l1");
+            Assert.NotNull(got.Result!.ejs);
             var created = await client.Rest.CreateListAsync("w1", "Tasks", Schemas.Amount(), "Work");
             var updated = await client.Rest.UpdateListAsync("w1", "l1", "Tasks");
             Assert.Null(created.Result!.ejs);
             Assert.Null(updated.Result!.ejs);
-            Assert.Equal(3, rest.Requests.Count);
-            Assert.DoesNotContain(rest.Requests, request => request.Uri.AbsolutePath.EndsWith("/schema", StringComparison.Ordinal));
+            Assert.Equal(4, rest.Requests.Count);
+            Assert.DoesNotContain(rest.Requests, request => request.Uri.AbsolutePath.Contains("/schema", StringComparison.Ordinal));
         }
 
         var mcp = new StandInHandler
@@ -400,6 +405,7 @@ public sealed class V08Tests
             OnRequest = (request, _) => Task.FromResult(McpStub.Respond(request.Body, name => name switch
             {
                 "list_lists" => mcpPage,
+                "get_list" => "{\"id\":\"l1\",\"name\":\"Tasks\",\"schemaVersion\":2,\"description\":\"Work\",\"schema\":" + SchemaA + "}",
                 "create_list" => Payloads.List,
                 "update_list" => Payloads.List,
                 _ => throw new InvalidOperationException(name),
@@ -412,11 +418,13 @@ public sealed class V08Tests
             Assert.Equal(SchemaB, listed.Lists[1].Entity.Schema);
             Assert.Equal(["list_lists"], McpStub.ToolNames(mcp.Requests));
 
+            var got = await client.Mcp.GetListAsync("w1", "l1");
+            Assert.Equal(SchemaA, got.Schema);
             var created = await client.Mcp.CreateListAsync("w1", "Tasks", schema);
             var updated = await client.Mcp.UpdateListAsync("w1", "l1", name: "Tasks");
             Assert.Null(created.Schema);
             Assert.Null(updated.Schema);
-            Assert.Equal(["list_lists", "create_list", "update_list"], McpStub.ToolNames(mcp.Requests));
+            Assert.Equal(["list_lists", "get_list", "create_list", "update_list"], McpStub.ToolNames(mcp.Requests));
         }
 
         var restV10 = new StandInHandler
@@ -452,7 +460,7 @@ public sealed class V08Tests
         Assert.Equal(["Description", "Id", "Name", "Role"], Names(typeof(Workspace)));
         Assert.Equal(["Description", "Id", "Name", "Schema", "SchemaVersion"], Names(typeof(AgentConnectLibrary.ListRecord)));
         Assert.Equal(typeof(string), typeof(AgentConnectLibrary.ListRecord).GetProperty("Schema")!.PropertyType);
-        Assert.Equal(["Email", "Id", "InvitationSent", "IsTenantOwner", "Token"], Names(typeof(Member)));
+        Assert.Equal(["Email", "InvitationSent", "IsTenantOwner", "Token"], Names(typeof(Member)));
         Assert.Equal(["Data", "Id", "SchemaVersion"], Names(typeof(Item)));
         Assert.Equal(typeof(string), typeof(Item).GetProperty("Data")!.PropertyType);
         Assert.Equal(typeof(string), typeof(FilterCondition).GetProperty("Path")!.PropertyType);

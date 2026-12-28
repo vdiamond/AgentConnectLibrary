@@ -122,6 +122,7 @@ internal static class ClientQuery
             "id" => Text(row.Id, email: false),
             "firstMemberId" => Text(row.FirstMemberId, email: false),
             "name" => Text(row.Name, email: false),
+            "description" => row.Description is null ? null : Text(row.Description, email: false),
             "status" => row.Status is null ? null : Text(row.Status, email: false),
             "pageSizeDefault" => row.PageSizeDefault is int size ? Number(size) : null,
             "pageSizeMax" => row.PageSizeMax is int max ? Number(max) : null,
@@ -134,7 +135,6 @@ internal static class ClientQuery
     {
         return path switch
         {
-            "id" => Text(row.Id, email: false),
             "email" => Text(row.Email, email: true),
             "isTenantOwner" => Flag(row.IsTenantOwner),
             "invitationSent" => Flag(row.InvitationSent),
@@ -402,6 +402,7 @@ internal static class ClientQuery
         ["id"] = new("String", true, true, false, false, false),
         ["firstMemberId"] = new("String", true, true, false, false, false),
         ["name"] = new("String", true, true, false, false, false),
+        ["description"] = new("String", false, true, false, false, false),
         ["status"] = new("String", false, true, false, false, false),
         ["pageSizeDefault"] = new("Int32", false, true, false, false, false),
         ["pageSizeMax"] = new("Int32", false, true, false, false, false),
@@ -410,7 +411,6 @@ internal static class ClientQuery
 
     private static readonly Dictionary<string, CatalogField> MemberFields = new(StringComparer.Ordinal)
     {
-        ["id"] = new("String", true, true, false, false, false),
         ["email"] = new("String", true, true, true, true, true),
         ["isTenantOwner"] = new("Boolean", true, true, true, true, false),
         ["invitationSent"] = new("Boolean", true, true, true, true, false),

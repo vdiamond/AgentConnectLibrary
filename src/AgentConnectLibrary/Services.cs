@@ -6,7 +6,7 @@ using Table;
 namespace AgentConnectLibrary;
 
 /// <summary>
-/// The REST surface. Each method calls one Approved AgentConnect v11 REST endpoint, or one batch of one entity type.
+/// The REST surface. Each method calls one Approved AgentConnect v13 REST endpoint, or one batch of one entity type.
 /// Call failures are returned in <see cref="ServiceResult{T}"/>. Caller misuse still throws.
 /// </summary>
 public sealed class Services
@@ -49,15 +49,15 @@ public sealed class Services
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>POST /tenants</c>.</summary>
-    public Task<ServiceResult<TenantRecord?>> CreateTenantAsync(string name, string email, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>POST /tenants</c>. An optional id or description is left out when the caller does not supply it.</summary>
+    public Task<ServiceResult<TenantRecord?>> CreateTenantAsync(string name, string email, string? id = null, string? description = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(email);
         return RunAsync(true, timeout, async () =>
         {
-            var created = await _rest.CreateTenantAsync(name, email, timeout, cancellationToken).ConfigureAwait(false);
-            return Ok<TenantRecord?>(new TenantRecord(created.Id, created.FirstMemberId, created.Name, created.Status, created.PageSizeDefault, created.PageSizeMax, created.Token));
+            var created = await _rest.CreateTenantAsync(name, email, id, description, timeout, cancellationToken).ConfigureAwait(false);
+            return Ok<TenantRecord?>(new TenantRecord(created.Id, created.FirstMemberId, created.Name, created.Description, created.Status, created.PageSizeDefault, created.PageSizeMax, created.Token));
         }, cancellationToken);
     }
 
@@ -97,11 +97,16 @@ public sealed class Services
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>PATCH /tenant</c> with the page sizes. A non-null <paramref name="name"/> or <paramref name="status"/> is not supported.</summary>
-    public Task<ServiceResult<TenantRecord?>> UpdateTenantAsync(string? name = null, string? status = null, int? pageSizeDefault = null, int? pageSizeMax = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>PATCH /tenant</c> with the page sizes and description. A non-null <paramref name="name"/> or <paramref name="status"/> is not supported.</summary>
+    public Task<ServiceResult<TenantRecord?>> UpdateTenantAsync(string? name = null, string? status = null, int? pageSizeDefault = null, int? pageSizeMax = null, string? description = null, bool clearDescription = false, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         return RunAsync(false, timeout, async () =>
         {
+            if (description is not null && clearDescription)
+            {
+                throw new ArgumentException("description and clearDescription cannot both be set.");
+            }
+
             if (name is not null)
             {
                 return Fail<TenantRecord?>("name: not supported");
@@ -112,7 +117,17 @@ public sealed class Services
                 return Fail<TenantRecord?>("status: not supported");
             }
 
-            var tenant = await _rest.UpdateTenantAsync(pageSizeDefault, pageSizeMax, timeout, cancellationToken).ConfigureAwait(false);
+            Optional<string> descriptionValue = default;
+            if (clearDescription)
+            {
+                descriptionValue = new Optional<string>(true, null);
+            }
+            else if (description is not null)
+            {
+                descriptionValue = description;
+            }
+
+            var tenant = await _rest.UpdateTenantAsync(pageSizeDefault, pageSizeMax, descriptionValue, timeout, cancellationToken).ConfigureAwait(false);
             return Ok<TenantRecord?>(MapTenant(tenant, token: null));
         }, cancellationToken);
     }
@@ -166,7 +181,7 @@ public sealed class Services
         return RunAsync(false, timeout, async () =>
         {
             var regenerated = await _rest.RegenerateTokenAsync(email, timeout, cancellationToken).ConfigureAwait(false);
-            return Ok(new MemberRecord("", email, false, false, regenerated.Token));
+            return Ok(new MemberRecord(email, false, false, regenerated.Token));
         }, cancellationToken);
     }
 
@@ -203,12 +218,12 @@ public sealed class Services
             }
             while (continuation is not null);
 
-            return Ok<IReadOnlyList<MemberRecord>>(ClientQuery.Apply(rows, plan, ClientQuery.MemberCell, row => row.Id, emailTieBreak: false));
+            return Ok<IReadOnlyList<MemberRecord>>(ClientQuery.Apply(rows, plan, ClientQuery.MemberCell, row => row.Email, emailTieBreak: true));
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>POST /workspaces</c>.</summary>
-    public Task<ServiceResult<WorkspaceRecord?>> CreateWorkspaceAsync(string name, string? description = null, IReadOnlyDictionary<string, WorkspaceMemberRecord>? members = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>POST /workspaces</c>. An optional id is left out when the caller does not supply it.</summary>
+    public Task<ServiceResult<WorkspaceRecord?>> CreateWorkspaceAsync(string name, string? description = null, IReadOnlyDictionary<string, WorkspaceMemberRecord>? members = null, string? id = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(name);
         return RunAsync(false, timeout, async () =>
@@ -219,7 +234,7 @@ public sealed class Services
                 inputs = members.Values.Select(member => new WorkspaceMemberInput { Email = member.Email, Role = member.Role }).ToArray();
             }
 
-            var created = await _rest.CreateWorkspaceAsync(name, description, inputs, timeout, cancellationToken).ConfigureAwait(false);
+            var created = await _rest.CreateWorkspaceAsync(name, description, inputs, id, timeout, cancellationToken).ConfigureAwait(false);
             return Ok<WorkspaceRecord?>(new WorkspaceRecord(created.Id, created.Name, created.Description));
         }, cancellationToken);
     }
@@ -336,28 +351,47 @@ public sealed class Services
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>POST /workspaces/{id}/lists</c>.</summary>
-    public Task<ServiceResult<Rest.ListRecord?>> CreateListAsync(string workspaceId, string name, EasyJsonSchema.EasyJsonSchema ejs, string? description = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>POST /workspaces/{id}/lists</c>. The schema is serialized with EasyJsonSchema and nested as JSON. An optional id is left out when the caller does not supply it.</summary>
+    public Task<ServiceResult<Rest.ListRecord?>> CreateListAsync(string workspaceId, string name, EasyJsonSchema.EasyJsonSchema ejs, string? description = null, string? id = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(ejs);
         return RunAsync(false, timeout, async () =>
         {
-            var created = await _rest.CreateListAsync(workspaceId, name, JsonValues.Parse(SchemaJson.Write(ejs)), description, timeout, cancellationToken).ConfigureAwait(false);
+            JsonWire.RequirePathSegment(workspaceId);
+            if (!SchemaJson.TrySerialize(_schemas, ejs, out var schemaJson))
+            {
+                return Fail<Rest.ListRecord?>(schemaJson);
+            }
+
+            var created = await _rest.CreateListAsync(workspaceId, name, JsonValues.Parse(schemaJson), description, id, timeout, cancellationToken).ConfigureAwait(false);
             return Ok<Rest.ListRecord?>(MapList(workspaceId, created, ejs: null));
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>PATCH /workspaces/{id}/lists/{listId}</c>. A null description is sent as JSON null.</summary>
-    public Task<ServiceResult<Rest.ListRecord?>> UpdateListAsync(string workspaceId, string id, string name, string? description = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>PATCH /workspaces/{id}/lists/{listId}</c>. A null description is sent as JSON null. A non-null schema is serialized with EasyJsonSchema and nested as JSON.</summary>
+    public Task<ServiceResult<Rest.ListRecord?>> UpdateListAsync(string workspaceId, string id, string name, string? description = null, EasyJsonSchema.EasyJsonSchema? ejs = null, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         ArgumentNullException.ThrowIfNull(id);
         ArgumentNullException.ThrowIfNull(name);
         return RunAsync(false, timeout, async () =>
         {
-            var updated = await _rest.UpdateListAsync(workspaceId, id, name, description, timeout, cancellationToken).ConfigureAwait(false);
+            JsonWire.RequirePathSegment(workspaceId);
+            JsonWire.RequirePathSegment(id);
+            System.Text.Json.JsonElement? schema = null;
+            if (ejs is not null)
+            {
+                if (!SchemaJson.TrySerialize(_schemas, ejs, out var schemaJson))
+                {
+                    return Fail<Rest.ListRecord?>(schemaJson);
+                }
+
+                schema = JsonValues.Parse(schemaJson);
+            }
+
+            var updated = await _rest.UpdateListAsync(workspaceId, id, name, description, schema, timeout, cancellationToken).ConfigureAwait(false);
             return Ok<Rest.ListRecord?>(MapList(workspaceId, updated, ejs: null));
         }, cancellationToken);
     }
@@ -401,28 +435,15 @@ public sealed class Services
         }, cancellationToken);
     }
 
-    /// <summary>Calls <c>PUT /workspaces/{id}/lists/{listId}/schema</c>.</summary>
-    public Task<ServiceResult<Rest.ListRecord>> UpdateSchemaAsync(string workspaceId, string id, EasyJsonSchema.EasyJsonSchema ejs, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
-    {
-        ArgumentNullException.ThrowIfNull(workspaceId);
-        ArgumentNullException.ThrowIfNull(id);
-        ArgumentNullException.ThrowIfNull(ejs);
-        return RunAsync(false, timeout, async () =>
-        {
-            var schema = await _rest.UpdateSchemaAsync(workspaceId, id, JsonValues.Parse(SchemaJson.Write(ejs)), timeout, cancellationToken).ConfigureAwait(false);
-            return Ok(new Rest.ListRecord(workspaceId, id, "", null, SchemaJson.Read(schema.Schema.GetRawText(), _schemas), schema.SchemaVersion));
-        }, cancellationToken);
-    }
-
-    /// <summary>Calls <c>GET /workspaces/{id}/lists/{listId}/schema</c>.</summary>
-    public Task<ServiceResult<Rest.ListRecord>> GetSchemaAsync(string workspaceId, string id, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    /// <summary>Calls <c>GET /workspaces/{id}/lists/{listId}</c>.</summary>
+    public Task<ServiceResult<Rest.ListRecord?>> GetListAsync(string workspaceId, string id, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(workspaceId);
         ArgumentNullException.ThrowIfNull(id);
         return RunAsync(false, timeout, async () =>
         {
-            var schema = await _rest.GetSchemaAsync(workspaceId, id, timeout, cancellationToken).ConfigureAwait(false);
-            return Ok(new Rest.ListRecord(workspaceId, id, "", null, SchemaJson.Read(schema.Schema.GetRawText(), _schemas), schema.SchemaVersion));
+            var list = await _rest.GetListAsync(workspaceId, id, timeout, cancellationToken).ConfigureAwait(false);
+            return Ok<Rest.ListRecord?>(MapList(workspaceId, list, SchemaJson.Read(list.Schema, _schemas)));
         }, cancellationToken);
     }
 
@@ -528,30 +549,87 @@ public sealed class Services
     }
 
     /// <summary>Sends one <c>POST /batch</c> of List operations.</summary>
-    public Task<IReadOnlyList<ServiceResult<Rest.ListRecord>>> BatchListsAsync(IReadOnlyList<Rest.ListRecord> lists, IReadOnlyList<BatchOperationKind> operations, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<ServiceResult<Rest.ListRecord>>> BatchListsAsync(IReadOnlyList<Rest.ListRecord> lists, IReadOnlyList<BatchOperationKind> operations, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(lists);
-        return BatchAsync(lists.Count, operations, timeout, cancellationToken, index =>
+        ArgumentNullException.ThrowIfNull(operations);
+        if (lists.Count == 0)
         {
-            var list = lists[index];
-            ArgumentNullException.ThrowIfNull(list);
-            JsonElement? schema = null;
-            if (operations[index] == BatchOperationKind.Upsert && list.ejs is not null)
+            throw new ArgumentException("A batch must have at least one operation.");
+        }
+
+        if (operations.Count != lists.Count)
+        {
+            throw new ArgumentException("The operations list must have one entry per record.");
+        }
+
+        try
+        {
+            _client.Transport.ValidateRest(_client.Snapshot(), admin: false, timeout);
+            for (var index = 0; index < lists.Count; index++)
             {
-                schema = JsonValues.Parse(SchemaJson.Write(list.ejs));
+                RequireKind(operations[index]);
+                ArgumentNullException.ThrowIfNull(lists[index]);
             }
 
-            return new BatchOperation
+            var schemas = new string?[lists.Count];
+            for (var index = 0; index < lists.Count; index++)
             {
-                Op = OpName(operations[index]),
-                Type = "list",
-                WorkspaceId = list.workspaceId,
-                ListId = string.IsNullOrEmpty(list.Id) ? null : list.Id,
-                Name = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, list.Name) : Optional<string>.Unspecified,
-                Description = operations[index] == BatchOperationKind.Upsert ? new Optional<string>(true, list.Description) : Optional<string>.Unspecified,
-                Schema = schema,
-            };
-        }, (_, result, index) => MapListResult(lists[index].workspaceId, result));
+                var list = lists[index];
+                if (operations[index] != BatchOperationKind.Upsert || list.ejs is null)
+                {
+                    continue;
+                }
+
+                if (!SchemaJson.TrySerialize(_schemas, list.ejs, out var schemaJson))
+                {
+                    return RepeatFailure<Rest.ListRecord>(lists.Count, "operations[" + index.ToString(System.Globalization.CultureInfo.InvariantCulture) + "].schema: " + schemaJson);
+                }
+
+                schemas[index] = schemaJson;
+            }
+
+            var batch = new List<BatchOperation>(lists.Count);
+            for (var index = 0; index < lists.Count; index++)
+            {
+                var list = lists[index];
+                JsonElement? schema = schemas[index] is { } json ? JsonValues.Parse(json) : null;
+                batch.Add(new BatchOperation
+                {
+                    Op = OpName(operations[index]),
+                    Type = "list",
+                    WorkspaceId = list.workspaceId,
+                    ListId = string.IsNullOrEmpty(list.Id) ? null : list.Id,
+                    Name = operations[index] == BatchOperationKind.Upsert && !string.IsNullOrEmpty(list.Name) ? new Optional<string>(true, list.Name) : Optional<string>.Unspecified,
+                    Description = operations[index] == BatchOperationKind.Upsert && list.Description is not null ? new Optional<string>(true, list.Description) : Optional<string>.Unspecified,
+                    Schema = schema,
+                });
+            }
+
+            var result = await _rest.BatchAsync(batch, timeout, cancellationToken).ConfigureAwait(false);
+            var mapped = new List<ServiceResult<Rest.ListRecord>>(lists.Count);
+            for (var index = 0; index < lists.Count; index++)
+            {
+                var entry = result.Results[index];
+                if (entry.Status != 200 || entry.Error is not null)
+                {
+                    mapped.Add(new ServiceResult<Rest.ListRecord>(default, entry.Error ?? LibraryMessages.Unreadable));
+                    continue;
+                }
+
+                mapped.Add(new ServiceResult<Rest.ListRecord>(MapListResult(lists[index].workspaceId, entry.Result)));
+            }
+
+            return mapped;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (AgentConnectException exception)
+        {
+            return RepeatFailure<Rest.ListRecord>(lists.Count, exception.Message);
+        }
     }
 
     /// <summary>Sends one <c>POST /batch</c> of Item operations. Each successful result is the input row.</summary>
@@ -732,7 +810,6 @@ public sealed class Services
         }
 
         return new MemberRecord(
-            ReadString(body, "id"),
             ReadString(body, "email"),
             body.TryGetProperty("isTenantOwner", out var owner) && owner.ValueKind == JsonValueKind.True,
             body.TryGetProperty("invitationSent", out var invited) && invited.ValueKind == JsonValueKind.True,
@@ -812,12 +889,12 @@ public sealed class Services
 
     private static TenantRecord MapTenant(Tenant tenant, string? token)
     {
-        return new TenantRecord(tenant.Id, tenant.FirstMemberId, tenant.Name, tenant.Status, tenant.PageSizeDefault, tenant.PageSizeMax, token);
+        return new TenantRecord(tenant.Id, tenant.FirstMemberId, tenant.Name, tenant.Description, tenant.Status, tenant.PageSizeDefault, tenant.PageSizeMax, token);
     }
 
     private static MemberRecord MapMember(Member member)
     {
-        return new MemberRecord(member.Id, member.Email, member.IsTenantOwner, member.InvitationSent, member.Token);
+        return new MemberRecord(member.Email, member.IsTenantOwner, member.InvitationSent, member.Token);
     }
 
     private Rest.ListRecord MapList(string workspaceId, AgentConnectLibrary.ListRecord list, EasyJsonSchema.EasyJsonSchema? ejs)

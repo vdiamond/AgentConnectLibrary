@@ -145,11 +145,13 @@ internal static class Payloads
 {
     public const string RawJson = """{"amount":1.2300,"when":"2026-11-25T10:00:00"}""";
 
-    public const string TenantCreated = """{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1","token":"once","emailSent":true}""";
+    public const string TenantCreated = """{"id":"t1","name":"Acme","description":"Main","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"ann@example.com","token":"once","emailSent":true}""";
 
-    public const string Tenant = """{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1"}""";
+    public const string Tenant = """{"id":"t1","name":"Acme","description":"Main","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"ann@example.com"}""";
 
-    public const string TenantPage = """{"tenants":[{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"m1"}]}""";
+    public const string TenantWithoutDescription = """{"id":"t1","name":"Acme","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"ann@example.com"}""";
+
+    public const string TenantPage = """{"tenants":[{"id":"t1","name":"Acme","description":"Main","status":"Active","pageSizeDefault":100,"pageSizeMax":1000,"firstMemberId":"ann@example.com"}]}""";
 
     public const string EmailSent = """{"emailSent":true}""";
 
@@ -161,13 +163,13 @@ internal static class Payloads
 
     public const string Active = """{"status":"Active"}""";
 
-    public const string MemberWithToken = """{"id":"m1","email":"ann@example.com","isTenantOwner":false,"invitationSent":false,"token":"plain-token"}""";
+    public const string MemberWithToken = """{"email":"ann@example.com","isTenantOwner":false,"invitationSent":false,"token":"plain-token"}""";
 
-    public const string Member = """{"id":"m1","email":"ann@example.com","isTenantOwner":true,"invitationSent":true}""";
+    public const string Member = """{"email":"ann@example.com","isTenantOwner":true,"invitationSent":true}""";
 
-    public const string MemberPage = """{"members":[{"id":"m1","email":"ann@example.com","isTenantOwner":true,"invitationSent":true}]}""";
+    public const string MemberPage = """{"members":[{"email":"ann@example.com","isTenantOwner":true,"invitationSent":true}]}""";
 
-    public const string McpMemberPage = """{"members":[{"id":"m1","email":"ann@example.com","isTenantOwner":true,"invitationSent":false,"row":1}]}""";
+    public const string McpMemberPage = """{"members":[{"email":"ann@example.com","isTenantOwner":true,"invitationSent":false,"row":1}]}""";
 
     public const string Token = """{"lastTokenIssued":"2026-11-27T18:00:00Z","token":"new-token"}""";
 
@@ -189,11 +191,13 @@ internal static class Payloads
 
     public const string List = """{"id":"l1","name":"Tasks","schemaVersion":1,"description":"Work"}""";
 
+    public const string ListWithSchema = """{"id":"l1","name":"Tasks","schemaVersion":1,"description":"Work","schema":{"properties":[{"name":"amount","type":"Decimal","required":true},{"name":"when","type":"DateTime"},{"name":"tags","type":"String[]"},{"name":"note","type":"String"}]}}""";
+
     public const string ListPage = """{"lists":[{"id":"l1","name":"Tasks","schemaVersion":1}]}""";
 
     public const string McpListPage = """{"lists":[{"id":"l1","name":"Tasks","schemaVersion":1,"row":1}]}""";
 
-    public const string Schema = """{"schema":{"type":"object"},"schemaVersion":1}""";
+    public const string SchemaOnlyUpsert = """{"schema":{"properties":[{"name":"amount","type":"Decimal","required":true}]},"schemaVersion":3}""";
 
     public const string EasySchema = """{"properties":[{"name":"amount","type":"Decimal","required":true},{"name":"when","type":"DateTime"},{"name":"tags","type":"String[]"},{"name":"note","type":"String"}]}""";
 
@@ -247,8 +251,7 @@ internal static class Payloads
             "PATCH workspaces/w1/lists/l1" => List,
             "DELETE workspaces/w1/lists/l1" => Deleted,
             "GET workspaces/w1/lists" => ListPage,
-            "PUT workspaces/w1/lists/l1/schema" => RestSchema,
-            "GET workspaces/w1/lists/l1/schema" => RestSchema,
+            "GET workspaces/w1/lists/l1" => ListWithSchema,
             "GET workspaces/w1/lists/l1/items" => ItemPage,
             "GET workspaces/w1/lists/l1/items/i1" => Item,
             "PUT workspaces/w1/lists/l1/items/i1" => ItemUpserted,
@@ -303,11 +306,10 @@ internal static class Payloads
             "list_workspaces" => McpWorkspacePage,
             "update_workspace" => Workspace,
             "list_lists" => McpListPage,
+            "get_list" => ListWithSchema,
             "create_list" => List,
             "update_list" => List,
             "delete_list" => Deleted,
-            "get_schema" => Schema,
-            "update_schema" => Schema,
             "query_items" => McpItemPage,
             "get_item" => Item,
             "upsert_item" => ItemUpserted,
@@ -338,6 +340,21 @@ internal static class Schemas
                 new PropertyDef { Name = "note", Type = "String" },
             ],
         };
+    }
+
+    public static EasyJsonSchema.EasyJsonSchema Invalid()
+    {
+        return new EasyJsonSchema.EasyJsonSchema
+        {
+            Properties = null!,
+        };
+    }
+
+    public static string Compact(EasyJsonSchema.EasyJsonSchema schema)
+    {
+        var service = new EasyJsonSchema.EasyJsonSchemaService();
+        Assert.True(service.SerializeEasyJsonSchema(schema, out var json, writeIndented: false), json);
+        return json;
     }
 }
 

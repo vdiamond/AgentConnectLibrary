@@ -2,10 +2,12 @@ namespace AgentConnectLibrary.Rest;
 
 /// <summary>
 /// A Tenant. <see cref="Token"/> is the first Member's token when <c>POST /tenants</c> returns it, and null otherwise.
+/// <see cref="Description"/> is null when the response leaves it out.
 /// </summary>
 /// <param name="Id">The Tenant id.</param>
-/// <param name="FirstMemberId">The first Member's id.</param>
+/// <param name="FirstMemberId">The first Member's trimmed, lower-case email.</param>
 /// <param name="Name">The Tenant name.</param>
+/// <param name="Description">The Tenant description, when the response includes it.</param>
 /// <param name="Status">The status, when the response includes it.</param>
 /// <param name="PageSizeDefault">The default page size, when the response includes it.</param>
 /// <param name="PageSizeMax">The maximum page size, when the response includes it.</param>
@@ -14,6 +16,7 @@ public sealed record TenantRecord(
     string Id,
     string FirstMemberId,
     string Name,
+    string? Description,
     string? Status,
     int? PageSizeDefault,
     int? PageSizeMax,
@@ -21,13 +24,13 @@ public sealed record TenantRecord(
 
 /// <summary>
 /// A Member. <see cref="Token"/> is set only when AgentConnect returns the plaintext token.
+/// A Member is identified by <see cref="Email"/>.
 /// </summary>
-/// <param name="Id">The Member id.</param>
-/// <param name="Email">The email.</param>
+/// <param name="Email">The email, trimmed and in lower case as AgentConnect returns it.</param>
 /// <param name="IsTenantOwner">Whether the Member is a TenantOwner.</param>
 /// <param name="InvitationSent">Whether an invitation email has been sent.</param>
 /// <param name="Token">The plaintext token, when this response returns it.</param>
-public sealed record MemberRecord(string Id, string Email, bool IsTenantOwner, bool InvitationSent, string? Token);
+public sealed record MemberRecord(string Email, bool IsTenantOwner, bool InvitationSent, string? Token);
 
 /// <summary>A Workspace.</summary>
 /// <param name="Id">The Workspace id.</param>
